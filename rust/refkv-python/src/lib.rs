@@ -695,6 +695,11 @@ impl PyRun {
     fn describe(&mut self) -> PyResult<()> {
         self.get()?.describe().map_err(refused)
     }
+    /// The caller named the run's profile, before the first poll (`Run::named`): a container's run
+    /// reads the file as the container's alone.
+    fn named(&mut self) -> PyResult<()> {
+        self.get()?.named().map_err(refused)
+    }
     /// Asks for the built-in projection's reads (`Run::begin_projection`).
     fn begin_projection(&mut self) -> PyResult<()> {
         self.get()?.begin_projection().map_err(refused)
@@ -842,6 +847,11 @@ impl PyStoreRun {
     /// (`StoreRun::describe`): the parser may read what only that description needs.
     fn describe(&mut self) -> PyResult<()> {
         self.get()?.describe().map_err(refused)
+    }
+    /// The caller named the run's profile, before the first poll (`StoreRun::named`): a
+    /// container's run reads the store as the container's alone.
+    fn named(&mut self) -> PyResult<()> {
+        self.get()?.named().map_err(refused)
     }
     /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
     /// relative keys the store reader ignored and recorded (`Store.ignored`), which the

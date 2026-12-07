@@ -37,9 +37,9 @@ class HDFParser:
       Object References convention, as in `HDFParser`: the layout's option of that name, whose
       writer's docstring says how they are presented. Any value is read as true or false.
 
-    A file refkv does not read as HDF5 is rejected (`refkv.errors.Rejected`): a file of another
-    format, which `HDFParser` fails on, and an HDF5 file refkv reads as another profile by its content
-    (a profile whose `chosen_by` is `hdf5`), which `HDFParser` reads as any HDF5 file. So is a file
+    The file is read as the `hdf5` profile's, named: an HDF5 file of a profile that specializes it
+    (an Imaris or H5J file) is read as HDF5, as `HDFParser` reads it. A file of another format, which
+    `HDFParser` fails on, is rejected (`refkv.errors.Rejected`), and so is a store. So is a file
     the layout refuses (`refkv.layouts.LayoutRejected`), for any of its nodes: the whole file is
     presented before `group` and `drop_variables` choose from it.
     """

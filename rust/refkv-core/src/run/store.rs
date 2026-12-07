@@ -249,6 +249,19 @@ impl StoreRun {
         Ok(())
     }
 
+    /// The caller named the run's profile, before the first poll (`StoreParser::named`;
+    /// spec/zarrify.md §1.7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>): a
+    /// container's run then reads the store as the container's, and becomes no run of a
+    /// specialization of it.
+    pub fn named(&mut self) -> Res<()> {
+        if self.stats.batches > 0 || self.done {
+            return Err(Error::internal("the profile named after the first poll"));
+        }
+        self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?.named();
+        Ok(())
+    }
+
     /// The keys the listing ignores (spec/zarrify.md §1.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which are
     /// not objects of the IR, given before the first poll: `keys`, the relative keys of the

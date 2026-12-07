@@ -177,9 +177,12 @@ async def parse_store_async(location: str, options: Options, *,
         if named is None:
             _no_store_layouts(layouts, fmt)  # a named profile's were checked before the store was listed
         # the core's store format that runs the profile (`STORE_RUN`), which decides the profile:
-        # its own, or one of its family's (a Zarr v2 store is OME-Zarr 0.4's or not)
-        parsed = await store_run_async(store, STORE_RUN.get(fmt, fmt), chunking=chunking, described=options.described,
-                                       limits=options.limits)
+        # its own, or one of its family's (a Zarr v2 store is OME-Zarr 0.4's or not), unless the
+        # profile named is the format's own, which reads the store as its own alone (§1.7
+        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>)
+        run = STORE_RUN.get(fmt, fmt)
+        parsed = await store_run_async(store, run, chunking=chunking, described=options.described,
+                                       limits=options.limits, named=named == run)
         if named is not None:
             for refuse in format_hooks("named_store"):
                 refuse(named, parsed.profile)
@@ -226,7 +229,8 @@ async def parse_beside_async(fmt: str, location: str, transport: Transport, opti
                      title=title, noun=noun, case=fmt in CASE, registry=_resolver(options.registry))
     try:
         parsed = await store_run_async(store, fmt, scope=within, chunking=options.chunking,
-                                       described=options.described, limits=options.limits)
+                                       described=options.described, limits=options.limits,
+                                       named=options.profile == fmt)
     finally:
         store.close()
     return Parse(fmt, parsed, store_output(parsed, store, options.checksums), store.close_files)
@@ -289,7 +293,8 @@ async def parse_async(location: str, options: Options, *,
     try:
         parsed = await file_run_async(location, url, transport=transport, connections=options.connections,
                                       byte_cost=options.byte_cost, fmt=fmt, chunking=options.chunking,
-                                      described=options.described, limits=options.limits, seeds=seeds)
+                                      described=options.described, limits=options.limits, seeds=seeds,
+                                      named=options.profile is not None)
     except NamesSiblingsError as e:
         return await parse_beside_async(e.args[0], location, transport, options, within)
 
