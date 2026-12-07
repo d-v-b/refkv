@@ -5,16 +5,17 @@ bound's value changes how an input is parsed or described: a part is never marke
 held as bytes in place of its decoding, or set aside, nor a walk stopped or a link not followed, to
 stay within one.
 
-The checks below are of two kinds. A source scan: the spec has no list of bounds read around, and
-none of the markers of a bound that reads around (named one by one in `MARKERS`, `READ_AROUND`) is
-left in the code. And inputs built here that no fixture holds, each past a bound that a format read
-around, read with the limit at its default and raised. The inputs past a format's own budget that a
-fixture holds are python/tests/ir/test_format_budgets.py's `CASES`, which each new budget needs.
+The checks below are of three kinds. A rule that names no format: each limit of a source model is a
+budget, which the caller sets, or fixed, with what else it is (`fixed`: the format's own
+specification's, an output rule, or how refkv reads or lays out its output). A source scan: the
+spec has no list of bounds read around, and none of the markers of a bound that reads around (named
+one by one in `MARKERS`) is left in the code. And inputs built here that no fixture holds, each
+past a bound that a format read around, read with the limit at its default and raised. The inputs
+past a format's own budget that a fixture holds are python/tests/ir/test_format_budgets.py's
+`CASES`, which each new budget needs.
 
-`MARKERS` and `READ_AROUND` name formats' files and limits one by one: a record of the bounds that
-read around when this test was written, kept as a check that none comes back. A rule that names no
-format (each limit of a source model a budget, or marked as what else it is) would replace
-`READ_AROUND` once the source models can say so."""
+`MARKERS` names formats' files one by one: a record of the bounds that read around when this test
+was written, kept as a check that none comes back."""
 
 import json
 import shutil
@@ -80,20 +81,8 @@ MARKERS: list[tuple[str, str, str]] = [
      "the HDF5 VirtualiZarr layout past its budget refused as the layout's choice, and refkv's own output written"),
 ]
 
-# a format's limits that read around while they are no budget (rust/refkv-core/src/formats/<f>/
-# schema.json): each is a budget, under `budgets`, or no limit of the format at all
-READ_AROUND: dict[str, list[str]] = {
-    "czi": ["max_walk", "max_xml", "max_header", "max_events", "max_event_bytes", "max_decode"],
-    "grib": ["max_index"],
-    "hdf5": ["walk_elements", "walk_collections"],
-    "ims": ["walk_objects", "walk_depth", "walk_elements", "walk_collections"],
-    "mp4": ["max_group"],
-    "nd2": ["xml_depth", "source_budget", "source_room"],
-    "ndpi": ["max_depth", "max_tries", "max_decode", "eager_decode"],
-    "npy": ["max_inflated_header"],
-    "qptiff": ["max_depth", "max_tries", "max_decode", "eager_decode"],
-    "tiff": ["max_depth", "max_tries", "max_decode", "eager_decode"],
-}
+# what a limit of a source model's `fixed` is, a limit no caller sets (rust/refkv-core/src/rules.rs)
+FIXED_KINDS = {"spec", "output", "design"}
 
 # the words a bound that reads around is stated with, in code and in the documents
 PHRASE = "whatever the caller"
@@ -135,14 +124,18 @@ def test_no_code_or_document_states_a_bound_read_around():
     assert found == []
 
 
-def test_each_limit_that_reads_around_is_a_budget():
-    """Each format's limit that read around is a budget the caller sets, or no limit of the format."""
+def test_each_limit_of_a_source_model_is_a_budget_or_fixed():
+    """Each limit of every source model (rust/refkv-core/src/formats/<m>/schema.json) is a budget,
+    under `budgets`, or fixed, under `fixed`, of a kind and with why: none is left that reads
+    around."""
     wrong = {}
-    for profile, names in READ_AROUND.items():
-        model = json.loads((CORE / "formats" / profile / "schema.json").read_text())
-        left = [n for n in names if n in model.get("limits", {}) and n not in model.get("budgets", {})]
+    for path in sorted((CORE / "formats").glob("*/schema.json")):
+        model = json.loads(path.read_text())
+        budgets, fixed = model.get("budgets", {}), model.get("fixed", {})
+        left = [n for n in model.get("limits", {}) if n not in budgets and (
+            n not in fixed or fixed[n].get("kind") not in FIXED_KINDS or not fixed[n].get("why"))]
         if left:
-            wrong[profile] = left
+            wrong[path.parent.name] = left
     assert wrong == {}
 
 

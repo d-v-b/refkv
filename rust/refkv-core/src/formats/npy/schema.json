@@ -7,6 +7,10 @@
     "max_rank": 64,
     "max_inflated_header": 1048576
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_rank": {"kind": "spec", "why": "NumPy's 64 axes (NPY_MAXDIMS)"}
+  },
   "tables": {
     "types": {
       "about": "a type string's kind and size that the profile presents: its element size (formats/npy/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>); U<n>, S<n>, V<n>, M8[...] and m8[...] are read by their own rules",

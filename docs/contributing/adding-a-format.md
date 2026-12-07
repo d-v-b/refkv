@@ -540,6 +540,12 @@ can loop forever or ask for a whole file:
 - the VSI file (256 MiB);
 - the LZW tail.
 
+Each limit of the source model's `limits` is a budget a caller raises, under `budgets`, or under
+`fixed` with its kind and why: the format's own specification's (`spec`), an output rule
+(`output`), or how refkv reads or lays out its output (`design`). A bound a valid input can pass
+refuses the input past it, naming the budget; it never reads around ([spec/zarrify.md
+§1.10](../../spec/zarrify.md#110-limits)).
+
 **Plan the reads.** Count requests, bytes and rounds against a model of 20 to
 80 ms per request.
 - Coalesce nearby ranges. An 877-row ND2 frame once cost 877 requests, and

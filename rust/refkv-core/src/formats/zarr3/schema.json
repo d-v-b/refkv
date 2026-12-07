@@ -10,6 +10,10 @@
   "budgets": {
     "max_inflated": "the bytes the deflated documents of a zipped store inflate to in all, which the parser holds"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_dims": {"kind": "output", "why": "the most axes of an array the output presents: the 32 of NumPy before 2.0, which Zarr readers build on"}
+  },
   "tables": {
     "about": {
       "node_types": "the values of node_type",

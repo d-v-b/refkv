@@ -19,6 +19,9 @@
     "max_padding": "the zero bytes a short last strip of a level is padded with to its chunk",
     "max_tail_read": "the bytes of a short last LZW strip read for its tail"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"}
+  },
   "tables": {
     "kinds": {
       "about": "the field types a tag of each kind may have (TIFF 6.0 §2, BigTIFF)",

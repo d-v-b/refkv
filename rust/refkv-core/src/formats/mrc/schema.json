@@ -6,6 +6,10 @@
     "max_safe": 9007199254740991,
     "header": 1024
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "header": {"kind": "spec", "why": "MRC2014's 1024-byte header"}
+  },
   "tables": {
     "modes": {
       "about": "mode: Zarr data type, bytes per voxel (bits, for one packed narrower than a byte); a mode 0 file with IMOD's stamp (1146047817 at byte 152) bit 0 of its flags (byte 156) clear, and nversion outside 20140 to 20999 is uint8 instead",

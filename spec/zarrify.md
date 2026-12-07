@@ -975,7 +975,11 @@ A format's limits have its profile's name before theirs, `<profile>.<name>` (`ti
 `hdf5.walk_depth`, `lif.max_depth`). Each is a limit of the profile's source model that the model's
 `budgets` names, with what it bounds (`rust/refkv-core/src/formats/<m>/schema.json`), and each
 format's document gives its own, with their defaults, where it states its limits. Python's
-`refkv._core.LIMITS` lists every name, refkv's own first.
+`refkv._core.LIMITS` lists every name, refkv's own first. Each other limit of a source model is
+one no caller sets, which the model's `fixed` names with its kind and why: a bound the format's own
+specification or its ecosystem sets, or a constant of the format (`spec`); a bound of refkv's
+output (`output`), which the projection holds a description to; or a setting of how refkv reads or
+lays out its output, which changes no description (`design`).
 
 A format may raise a default of refkv's for its own sources where its profile needs more (ND2's
 `records` by what its decode limits allow); a limit the caller sets is that value, raised by

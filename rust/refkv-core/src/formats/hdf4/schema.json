@@ -23,6 +23,11 @@
     "max_linked_blocks": "the blocks of a linked element, which the parser holds",
     "max_rounds": "the rounds of dependent reads the parser asks for"
   },
+  "fixed": {
+    "attribute_bytes": {"kind": "output", "why": "the most bytes of an attribute's value the convention's documents present"},
+    "max_fields": {"kind": "output", "why": "the most leaf fields of a table the convention presents as a table"},
+    "max_depth": {"kind": "output", "why": "how many groups deep the convention presents a file's groups"}
+  },
   "tables": {},
   "elements": {
     "about": "The IR of an HDF4 file: its magic number, its descriptor blocks in the order of their chain, and every element a descriptor describes with a length of at least 1. Bytes no element claims are gaps.",

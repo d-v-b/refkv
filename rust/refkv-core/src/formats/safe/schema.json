@@ -24,6 +24,11 @@
     "max_tail": "the bytes of the empty tiles and EOC that end a chunk of a band file, which the output holds",
     "max_xml_depth": "how deep the elements of the product and tile metadata nest, which the parser reads as a tree"
   },
+  "fixed": {
+    "max_tiles": {"kind": "spec", "why": "JPEG 2000's 16-bit tile index: 65535 tiles"},
+    "max_levels": {"kind": "spec", "why": "JPEG 2000's 32 decomposition levels"},
+    "max_precision": {"kind": "spec", "why": "Sentinel-2's band files, of at most 16 bits a component (formats/safe/spec.md)"}
+  },
   "tables": {},
   "elements": {
     "about": "The IR of a SAFE product. Names in angle brackets are variables. A band file's elements are the same in both forms: in the directory form under its object (described in place: its bytes are its own source's), in the zip form under `entries/<i>/data` of its zip entry.",

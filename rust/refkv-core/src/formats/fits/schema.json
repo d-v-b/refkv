@@ -20,6 +20,14 @@
     "max_table": "the bytes of a tile-compressed image's table, which the parser reads whole and holds",
     "max_stream": "the bytes of a compressed file, which the parser reads whole and holds"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "block": {"kind": "spec", "why": "FITS's 2880-byte block"},
+    "max_naxis": {"kind": "spec", "why": "FITS's 999 axes, and 999 fields of a table"},
+    "max_dither": {"kind": "spec", "why": "the tiled image convention's ZDITHER0, from 1 to 10000"},
+    "max_row_fields": {"kind": "output", "why": "the most leaf fields of a table row the convention's documents present a nested field per value for (formats/fits/spec.md)"},
+    "max_row_bytes": {"kind": "output", "why": "the most bytes of a table row the convention's documents present a nested field per value for (formats/fits/spec.md)"}
+  },
   "tables": {
     "data_types": {
       "about": "BITPIX: bytes per value (FITS Standard 4.0, section 4.4.1.1)",

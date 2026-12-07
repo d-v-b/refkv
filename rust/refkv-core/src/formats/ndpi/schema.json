@@ -17,6 +17,11 @@
     "max_ifds": "the IFDs the parser reads and holds",
     "max_stream_read": "the bytes of a JPEG XR level's first stream read for its header"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_side": {"kind": "spec", "why": "a JPEG frame's 16-bit sides: 65535 pixels"},
+    "max_payload": {"kind": "output", "why": "a reference's payload, at most 65519 bytes (spec/refkv.md): a chunk whose reference would hold more has no form"}
+  },
   "tables": {
     "kinds": {
       "about": "the field types a tag of each kind may have",

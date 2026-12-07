@@ -12,6 +12,10 @@
     "max_header": "the bytes of the header, which the parser reads and holds to find the blank line that ends it",
     "max_skip": "the bytes line skip's lines span, which the parser scans for their line ends"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_dimension": {"kind": "spec", "why": "Teem's 16 axes (NRRD_DIM_MAX)"}
+  },
   "tables": {
     "types": {
       "about": "the type field's descriptors, lower case: the Zarr data type and its bytes",

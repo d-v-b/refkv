@@ -7,6 +7,11 @@
     "max_dimensions": 32,
     "max_block": 2147483647
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_dimensions": {"kind": "output", "why": "the most axes of an array the output presents: the 32 of NumPy before 2.0, which Zarr readers build on"},
+    "max_block": {"kind": "spec", "why": "an N5 block's sizes, Java ints"}
+  },
   "tables": {
     "data_types": {
       "about": "dataType: the bytes per element b; the Zarr data_type is the same name",

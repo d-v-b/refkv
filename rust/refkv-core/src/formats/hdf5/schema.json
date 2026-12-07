@@ -21,6 +21,10 @@
     "max_strings": "the strings of a dataset of strings read to describe it",
     "max_rounds": "the rounds of dependent reads the parser asks for"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "attribute_bytes": {"kind": "output", "why": "the most bytes of a node's attributes the convention's documents present, the largest left out first"}
+  },
   "tables": {},
   "elements": {
     "about": "The IR of an HDF5 file, as the IMS profile's (formats/ims/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#elements>): objects numbered in canonical order (depth first from the root group, a group's hard links in ascending byte order of their names), then the objects no path reaches in ascending address order; the global heap collections that attributes and datasets of strings name. Bytes no element claims are gaps.",

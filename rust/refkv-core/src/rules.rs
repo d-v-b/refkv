@@ -42,6 +42,13 @@ pub use crate::error::Res;
 // The source models, src/formats/<m>/schema.json, by profile name (build.rs)
 include!(concat!(env!("OUT_DIR"), "/schemas.rs"));
 
+/// What a limit of a source model's `fixed` is, a limit no caller sets (spec/zarrify.md §1.10
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): a bound the format's own
+/// specification or its ecosystem sets, or a constant of the format (`spec`); a bound of refkv's
+/// output (`output`); or a setting of how refkv reads or lays out its output that changes no
+/// description (`design`).
+pub const FIXED_KINDS: [&str; 3] = ["spec", "output", "design"];
+
 struct Role {
     derive: Vec<(String, E)>,
     /// each constraint's expression, its message, and the limit it holds the input to, where it is
@@ -136,7 +143,9 @@ impl Rules {
     /// The source model `text` of the profile `profile`, or what is wrong with it. Its `budgets`
     /// name the limits a caller may set, each a key of its `limits` and what it bounds; a
     /// constraint of `"kind": "budget"` names the limit it holds the input to (`"limit"`), one of
-    /// them.
+    /// them. Its `fixed` names limits no caller sets, each a key of its `limits` that is no budget,
+    /// with its kind, one of [`FIXED_KINDS`], and why (spec/zarrify.md §1.10
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>).
     pub fn new(profile: &'static str, text: &str) -> Res<Rules> {
         let json: J = serde_json::from_str(text).map_err(|e| Error::Internal(e.to_string()))?;
         let mut consts = Env::new();
@@ -167,6 +176,26 @@ impl Rules {
                 }
             }
             Some(_) => return Err(Error::Internal("budgets is not an object".into())),
+        }
+        match json.get("fixed") {
+            None => {}
+            Some(J::Object(m)) => {
+                for (k, f) in m {
+                    if json.get("limits").and_then(|l| l.get(k)).is_none() {
+                        return Err(Error::Internal(format!("the fixed limit {k} is no limit")));
+                    }
+                    if budgets.iter().any(|b| &b.0 == k) {
+                        return Err(Error::Internal(format!("the limit {k} is both a budget and fixed")));
+                    }
+                    if !f.get("kind").and_then(J::as_str).is_some_and(|kind| FIXED_KINDS.contains(&kind)) {
+                        return Err(Error::Internal(format!("the fixed limit {k}'s kind is not one of {}", FIXED_KINDS.join(", "))));
+                    }
+                    if !f.get("why").and_then(J::as_str).is_some_and(|w| !w.is_empty()) {
+                        return Err(Error::Internal(format!("the fixed limit {k} does not say why it is fixed")));
+                    }
+                }
+            }
+            Some(_) => return Err(Error::Internal("fixed is not an object".into())),
         }
         let mut roles = HashMap::new();
         if let Some(J::Object(m)) = json.get("roles") {
@@ -556,6 +585,45 @@ mod tests {
     #[test]
     fn budgets_not_an_object_is_an_error() {
         assert_eq!(Rules::new("p", r#"{"budgets": ["a"]}"#).err().unwrap().to_string(), "budgets is not an object");
+    }
+
+    /// A model's `fixed` limits: each a limit no caller sets, of a kind, with why.
+    #[test]
+    fn fixed_limits_are_limits_of_a_kind_that_say_why() {
+        for kind in FIXED_KINDS {
+            let text = format!(r#"{{"limits": {{"a": 1, "b": 2}}, "budgets": {{"a": "the as"}}, "fixed": {{"b": {{"kind": "{kind}", "why": "w"}}}}}}"#);
+            assert!(Rules::new("p", &text).is_ok(), "{kind}");
+        }
+        assert!(Rules::new("p", r#"{"limits": {"a": 1}}"#).is_ok());
+    }
+
+    #[test]
+    fn a_fixed_limit_of_no_limit_is_an_error() {
+        let e = Rules::new("p", r#"{"limits": {"a": 1}, "fixed": {"b": {"kind": "spec", "why": "w"}}}"#).err().unwrap();
+        assert_eq!(e.to_string(), "the fixed limit b is no limit");
+    }
+
+    #[test]
+    fn a_fixed_budget_is_an_error() {
+        let e = Rules::new("p", r#"{"limits": {"a": 1}, "budgets": {"a": "the as"}, "fixed": {"a": {"kind": "spec", "why": "w"}}}"#).err().unwrap();
+        assert_eq!(e.to_string(), "the limit a is both a budget and fixed");
+    }
+
+    #[test]
+    fn a_fixed_limit_of_no_kind_is_an_error() {
+        let e = Rules::new("p", r#"{"limits": {"a": 1}, "fixed": {"a": {"kind": "other", "why": "w"}}}"#).err().unwrap();
+        assert_eq!(e.to_string(), "the fixed limit a's kind is not one of spec, output, design");
+    }
+
+    #[test]
+    fn a_fixed_limit_that_says_nothing_is_an_error() {
+        let e = Rules::new("p", r#"{"limits": {"a": 1}, "fixed": {"a": {"kind": "spec", "why": ""}}}"#).err().unwrap();
+        assert_eq!(e.to_string(), "the fixed limit a does not say why it is fixed");
+    }
+
+    #[test]
+    fn fixed_not_an_object_is_an_error() {
+        assert_eq!(Rules::new("p", r#"{"fixed": ["a"]}"#).err().unwrap().to_string(), "fixed is not an object");
     }
 
     #[test]

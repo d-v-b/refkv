@@ -24,6 +24,12 @@
     "max_images": "the series with an image, which the output lists",
     "max_levels": "the resolution levels of an image, which the output lists"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_extent": {"kind": "spec", "why": "a CZI dimension entry's int32 size: an extent past 2^31 is no CZI's"},
+    "max_band": {"kind": "design", "why": "the most bytes of a band of an uncompressed tile's rows, a chunk of the output: how refkv cuts its chunks"},
+    "band_floor": {"kind": "design", "why": "the fewest bytes of a band of a tile's rows before a band of the most rows within max_band is taken: how refkv cuts its chunks"}
+  },
   "tables": {
     "pixel_types": {
       "about": "PixelType: name, data type, samples p, bytes per pixel q",

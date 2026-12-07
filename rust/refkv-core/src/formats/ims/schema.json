@@ -22,6 +22,11 @@
     "max_datasets": "the datasets of every level, time point and channel, which the parser reads",
     "max_rounds": "the rounds of dependent reads the parser asks for"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_channels": {"kind": "output", "why": "the most channels the convention's OME-NGFF metadata presents"},
+    "max_name": {"kind": "output", "why": "the most characters of a name the convention presents"}
+  },
   "tables": {
     "image_filters": {"about": "the filters an image dataset may have: none, or deflate (1)", "none": [], "deflate": [1]}
   },

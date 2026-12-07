@@ -12,6 +12,12 @@
   "budgets": {
     "max_channels": "the channels of the volume, each of which the output's image metadata holds one entry of"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_chunk": {"kind": "spec", "why": "the precomputed format's chunk sizes, unsigned 32-bit"},
+    "max_bits": {"kind": "spec", "why": "the sharded format's 64-bit chunk identifiers"},
+    "max_minishard_bits": {"kind": "spec", "why": "the sharded format's minishard bits, at most 32"}
+  },
   "tables": {
     "data_types": {
       "about": "data_type: the bytes per element; the Zarr data_type is the same name",
