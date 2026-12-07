@@ -174,8 +174,8 @@ pub enum StoreChoice {
 /// documents to read or the choice, and [`StoreChooser::feed`] takes what was read.
 ///
 /// It reads within the caller's limits, as the store's run does, which its reads seed: a document
-/// past the caller's `json_bytes` or `json_depth` refuses the store, naming the limit, and a raised
-/// one is read; and its reads count toward the run's `requests` and `bytes_read`, a read past
+/// past `json_bytes` or `json_depth` (the caller's, or the default) refuses the store, naming the
+/// limit, and one within a raised limit is read; and its reads count toward the run's `requests` and `bytes_read`, a read past
 /// them refused before it is made.
 pub struct StoreChooser {
     sizes: std::collections::HashMap<String, u64>,
