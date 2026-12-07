@@ -19,16 +19,17 @@ import { ir, type IrExports, out, put } from "./wasm.ts";
 
 /** A store format of the core: a profile with a `store_run` in the registry (formats/<name>/profile.json). */
 export type StoreFormat = Profile;
-/** The profiles a store format's run decides between (its rejections name them): a Zarr v2
- * store is OME-Zarr's when its root declares OME-NGFF 0.4. */
+/** The profiles a store format's run may be named (its rejections name them): its own, or a
+ * refinement of it, OME-Zarr's for a Zarr v2 store whose root declares OME-NGFF 0.4. */
 export type StoreProfile = Profile;
 
 const utf8 = new TextEncoder();
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
-/** The store run's error: a StoreError naming `format` for a rejection of the store, or a plain
- * Error for a failure of refkv's (`vz_failed`), which is no rejection. */
-function rejection(w: IrExports, r: number, format: StoreProfile): Error {
+/** The store run's error: a StoreError naming `format` (none before a format is chosen) for a
+ * rejection of the store, or a plain Error for a failure of refkv's (`vz_failed`), which is no
+ * rejection. */
+function rejection(w: IrExports, r: number, format?: StoreProfile): Error {
   return w.vz_failed() !== 0 ? new Error(text(out(w, -r))) : new StoreError(text(out(w, -r)), format);
 }
 
@@ -47,13 +48,13 @@ export async function irStoreChoose(store: Store): Promise<{ profile: StoreProfi
   const listing = [...store.objects].sort((a, b) => compareKeys(a[0], b[0]));
   const l = utf8.encode(JSON.stringify(listing));
   const made = Number(w.vz_store_choose_new(put(w, l), l.length));
-  if (made < 0) throw rejection(w, made, "store");
+  if (made < 0) throw rejection(w, made);
   const c = made;
   const seeds: [string, Uint8Array][] = [];
   try {
     for (;;) {
       const r = Number(w.vz_store_choose_step(c));
-      if (r < 0) throw rejection(w, r, "store");
+      if (r < 0) throw rejection(w, r);
       const step = JSON.parse(text(out(w, r))) as { read?: string[]; chosen?: StoreProfile };
       if (step.read === undefined) return step.chosen === undefined ? undefined : { profile: step.chosen, seeds };
       for (const key of step.read) {

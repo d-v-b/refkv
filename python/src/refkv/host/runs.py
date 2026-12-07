@@ -27,7 +27,7 @@ for. The core is sans-IO; the host reads what a run asks for and drives it.
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>).
 
 The core's store formats: `zarr2` (rust/refkv-core/src/formats/zarr2/mod.rs, formats/zarr2/spec.md),
-which `refkv.zarrify` sends Zarr v2 stores to (deciding which are OME-Zarr 0.4's,
+which `refkv.zarrify` sends Zarr v2 stores to (OME-Zarr 0.4's among them, named as that refinement,
 formats/ome-zarr/spec.md), `safe` (rust/refkv-core/src/formats/safe/, formats/safe/spec.md), a SAFE
 product's directory form, `n5`, and `vsi` (rust/refkv-core/src/formats/vsi/, formats/vsi/spec.md),
 whose run starts from the `.vsi` file alone and **probes** for its tile files: a `poll()` that

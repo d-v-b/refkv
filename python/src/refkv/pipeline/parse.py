@@ -187,7 +187,7 @@ async def parse_store_async(location: str, options: Options, *,
         # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>)
         run = STORE_RUN.get(fmt, fmt)
         parsed = await store_run_async(store, run, chunking=chunking, described=options.described,
-                                       limits=options.limits, named=fmt == run,
+                                       limits=options.limits, named=named == run,
                                        refinement=None if fmt == run else fmt, seeds=seeds)
         fmt = parsed.profile
     finally:
