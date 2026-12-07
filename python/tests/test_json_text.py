@@ -11,7 +11,7 @@ import pytest
 from refkv import _json
 from refkv.formats.hdf5.hooks import zarr_document
 from refkv.ir.stored import ArrayType, IntType, read_type
-from refkv.layouts.hierarchy import _item_size, _strict, _v2_item_size
+from refkv.layouts.hierarchy import _consolidated, _item_size, _strict, _v2_item_size
 from refkv.layouts.virtualizarr._common import _nonfinite
 from refkv.routines.coding import hdf5_value
 
@@ -166,8 +166,8 @@ def unwrapped(v: object, n: int = PAST) -> object:
 
 def test_values_and_types_nested_past_the_recursion_limit_are_read():
     """The host's walks of an attribute's value, a document and a data type read as deep as they
-    nest: an HDF5 attribute's floats decoded, non-finite numbers written, a document parsed strictly,
-    an element's size summed and a stored type read."""
+    nest: an HDF5 attribute's floats decoded, non-finite numbers written, a document parsed strictly
+    and compared with its consolidated copy, an element's size summed and a stored type read."""
 
     floats = {"class": "float", "size": 8}
     attributes = {"x": wrapped("NaN"), "refkv_zarrified": {"hdf5": {"attributes": {"x": floats}}}}
@@ -179,6 +179,12 @@ def test_values_and_types_nested_past_the_recursion_limit_are_read():
     assert unwrapped(_nonfinite(wrapped(-math.inf), False)) == "-Infinity"
     text = "[" * PAST + '{"a": 1, "b": "\\u00e9"}' + "]" * PAST
     assert unwrapped(_strict(text.encode())) == {"a": 1, "b": "é"}
+    deep = "[" * DEEP + '{"a": 1}' + "]" * DEEP
+    zattrs = {"a": _strict(deep.encode())}
+    consolidated = {"metadata": {".zattrs": {"a": _strict(deep.encode())}}}
+    assert _consolidated(".zmetadata", consolidated, {".zattrs": zattrs}) == []
+    consolidated["metadata"][".zattrs"]["a"] = _strict(deep.replace('"a": 1', '"a": 2').encode())
+    assert [p.code for p in _consolidated(".zmetadata", consolidated, {".zattrs": zattrs})] == ["consolidated"]
     struct = "uint16"
     for _ in range(PAST):
         struct = {"name": "struct", "configuration": {"fields": [{"name": "a", "data_type": struct},

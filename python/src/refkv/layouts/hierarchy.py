@@ -707,7 +707,7 @@ def _consolidated(key: str, doc: Mapping[str, Any], docs: Mapping[str, Any]) -> 
             out.append(Problem(key, "consolidated", f"it names {k}, which the output does not hold"))
         elif k not in metadata:
             out.append(Problem(key, "consolidated", f"it leaves out {k}, which the output holds"))
-        elif held[k] != metadata[k]:
+        elif not _json.equal(held[k], metadata[k]):  # a level at a time: a document nests as deep as its input
             out.append(Problem(key, "consolidated", f"its {k} is not the output's"))
     return out
 
