@@ -7,6 +7,7 @@ NWBHDF5IO reads from the source. The rejected fixtures are test_rejects.py's."""
 
 import json
 import math
+import threading
 import warnings
 
 import h5netcdf
@@ -357,6 +358,44 @@ def test_the_walk_reads_objects_as_many_links_deep_as_its_budget(tmp_path):
     with pytest.raises(BudgetExceeded, match="objects more than 2 links deep") as e:
         zarrify(path, limits={"hdf5.walk_depth": 2})
     assert e.value.limit == "hdf5.walk_depth"
+
+
+def test_a_datatype_nested_past_the_default_depth_reads_as_deep_with_the_budget_raised(tmp_path):
+    """A dataset and an attribute of a compound nested 3000 levels deep (formats/hdf5/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>): at the defaults the
+    file refuses, naming `hdf5.max_datatype_depth`; with it raised, the file reads as deep, on a
+    thread whose stack is 2 MiB: the dataset's data type nests 3000 structs deep, and the
+    attribute's value 3000 members deep."""
+    levels = 3_000
+    dt = np.dtype("i1")
+    for _ in range(levels):
+        dt = np.dtype([("a", dt)])
+    path = str(tmp_path / "deep.h5")
+    with h5py.File(path, "w", libver="latest") as f:
+        f.create_dataset("d", data=np.zeros(2, dtype=dt))
+        f.attrs.create("x", np.zeros((), dtype=dt))
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(path)
+    assert e.value.limit == "hdf5.max_datatype_depth"
+    out: dict = {}
+
+    def run() -> None:
+        try:
+            out["mapping"] = dict(zarrify(path, limits={"hdf5.max_datatype_depth": 2**62}).mapping)
+        except Exception as x:  # noqa: BLE001 (given to the test's thread)
+            out["error"] = x
+
+    before = threading.stack_size(2 << 20)
+    try:
+        thread = threading.Thread(target=run)
+        thread.start()
+    finally:
+        threading.stack_size(before)
+    thread.join()
+    assert "error" not in out, out.get("error")
+    array, root = (out["mapping"][k].decode() for k in ("d/zarr.json", "zarr.json"))
+    assert array.count('{"name":"struct","configuration":{"fields":[{"name":"a","data_type":') == levels
+    assert root.count('{"a":') == levels
 
 
 @pytest.mark.parametrize("value", [0x01, 0xFF])

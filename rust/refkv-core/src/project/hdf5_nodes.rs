@@ -8,6 +8,7 @@
 //! from them.
 
 use crate::error::Error;
+use crate::infra::deep::{clone_json, drop_json, object, Values as DeepValues};
 
 use crate::formats::hdf5::description::{Dataset, DimensionList, File, Kind as ObjectKind, Layout, Link, Masked, Object, Storage, StorageKind, Text, Values};
 use crate::formats::hdf5::masks::stored_chunks;
@@ -320,13 +321,13 @@ fn array_type(ds: &Ds, p: &Present) -> Result<(J, J, J, Option<u64>), Error> {
         // the data type and fill value are the records' (`records_of`)
         Present::Records(_) => (J::Null, json!([{"name": "bytes", "configuration": {"endian": "little"}}]), J::Null, None),
         Present::Typed(t) => {
-            let d = presented(t).ok_or_else(|| Error::internal("a dataset of a type the hierarchy does not present"))?;
+            let mut d = presented(t).ok_or_else(|| Error::internal("a dataset of a type the hierarchy does not present"))?;
             match d.trailing {
                 // a fixed-length string: its bytes, a trailing axis
                 Some(n) => {
                     let mut codecs = vec![json!({"name": "bytes"})];
                     codecs.extend(filters(n));
-                    (d.zarr, J::Array(codecs), fill.unwrap_or(json!(0)), Some(n))
+                    (std::mem::take(&mut d.zarr), J::Array(codecs), fill.unwrap_or(json!(0)), Some(n))
                 }
                 // a struct's bytes codec has a byte order always: little-endian when every member
                 // is one byte
@@ -337,7 +338,7 @@ fn array_type(ds: &Ds, p: &Present) -> Result<(J, J, J, Option<u64>), Error> {
                     }];
                     codecs.extend(filters(ds.dt.size));
                     let fill = fill.unwrap_or_else(|| zero_of(&d.zarr));
-                    (d.zarr, J::Array(codecs), fill, None)
+                    (std::mem::take(&mut d.zarr), J::Array(codecs), fill, None)
                 }
             }
         }
@@ -369,7 +370,7 @@ fn records_of(fields: &[Field], b: &[u8], texts: &[Vec<String>], size: u64) -> (
         let t = match &f.kind {
             FieldKind::Fixed { of, size } => {
                 item += size;
-                let data_type = presented(of).map_or(J::Null, |d| d.zarr);
+                let data_type = presented(of).map_or(J::Null, Dtype::take_zarr);
                 fill.insert(f.name.clone(), zero_of(&data_type));
                 data_type
             }
@@ -379,7 +380,7 @@ fn records_of(fields: &[Field], b: &[u8], texts: &[Vec<String>], size: u64) -> (
                 json!({"name": "fixed_length_utf32", "configuration": {"length_bytes": 4 * widths[j]}})
             }
         };
-        out_fields.push(json!({"name": f.name, "data_type": t}));
+        out_fields.push(object([("name", json!(f.name)), ("data_type", t)]));
     }
     let mut bytes = Vec::with_capacity(count * item as usize);
     for k in 0..count {
@@ -404,7 +405,7 @@ fn records_of(fields: &[Field], b: &[u8], texts: &[Vec<String>], size: u64) -> (
             }
         }
     }
-    (json!({"name": "struct", "configuration": {"fields": out_fields}}), J::Object(fill), bytes, item)
+    (object([("name", json!("struct")), ("configuration", object([("fields", J::Array(out_fields))]))]), J::Object(fill), bytes, item)
 }
 
 /// The attributes of an object as the hierarchy presents them (formats/hdf5/spec.md §6
@@ -427,9 +428,9 @@ fn attributes_of(o: &Object, rules: &Bound) -> crate::error::Res<(Map<String, J>
             not.insert(name, json!("shared"));
             continue;
         }
-        types_of.insert(name.clone(), a.datatype.clone().unwrap_or(J::Null));
+        types_of.insert(name.clone(), a.datatype.as_deref().map_or(J::Null, clone_json));
         match &a.value {
-            Some(v) => values.push((name, v.clone())),
+            Some(v) => values.push((name, clone_json(v))),
             None => {
                 not.insert(name, json!("datatype"));
             }
@@ -540,9 +541,10 @@ fn axes_hints(objects: &[Object]) -> HashMap<u64, J> {
 
 /// The hierarchy's nodes, as the projection writes them, and the summary of what the hierarchy
 /// holds: refkv's plan of an HDF5 file, as JSON, the form a layout reads it in
-/// (`crate::project::hdf5::hierarchy`).
+/// (`crate::project::hdf5::hierarchy`). The nodes drop a level at a time: a compound's nest as deep
+/// as its datatype.
 pub struct Nodes {
-    pub nodes: Vec<J>,
+    pub nodes: DeepValues,
     pub summary: J,
 }
 
@@ -660,7 +662,7 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
                 if !links_json.is_empty() {
                     attrs.insert("_LINKS".into(), J::Array(links_json));
                 }
-                let mut node = json!({"path": key, "segments": segs.len(), "attributes": attrs, "own": own});
+                let mut node = object([("path", json!(key)), ("segments", json!(segs.len())), ("attributes", J::Object(attrs)), ("own", J::Object(own))]);
                 if let Some(order) = group.and_then(|g| g.link_order.as_ref()) {
                     node["link_order"] = J::Object(order.clone());
                 }
@@ -809,9 +811,12 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
                 if !attr_not.is_empty() {
                     own.insert("unpresented_attributes".into(), J::Object(attr_not));
                 }
-                nodes.push(json!({"path": key, "segments": segs.len(), "attributes": attrs, "own": own,
-                                  "array": {"shape": shape, "data_type": data_type, "fill_value": fill, "codecs": codecs, "store": store,
-                                            "dimension_names": dimension_names}}));
+                // the members moved in, not copied: a compound's data type, fill value, attributes
+                // and datatype nest as deep as its datatype
+                let array = object([("shape", json!(shape)), ("data_type", data_type), ("fill_value", fill), ("codecs", codecs), ("store", store),
+                                    ("dimension_names", json!(dimension_names))]);
+                nodes.push(object([("path", json!(key)), ("segments", json!(segs.len())), ("attributes", J::Object(attrs)), ("own", J::Object(own)),
+                                   ("array", array)]));
                 if let Some(hint) = hints.remove(&at) {
                     nodes.last_mut().unwrap()["axes"] = hint;
                 }
@@ -832,7 +837,7 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
             node["axes"] = J::Array(a.clone());
         }
     }
-    let root_attrs = nodes.first().map(|n| n["attributes"].clone()).unwrap_or(J::Null);
+    let root_attrs = nodes.first().map_or(J::Null, |n| clone_json(&n["attributes"]));
     let mut summary = json!({
         "objects": objects.len(),
         "groups": counts.get("groups").copied().unwrap_or(0),
@@ -857,10 +862,11 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
                 }
             }
         }
-        summary["nwb"] = json!({"version": root_attrs["nwb_version"], "namespaces": namespaces});
+        summary["nwb"] = object([("version", clone_json(&root_attrs["nwb_version"])), ("namespaces", J::Object(namespaces))]);
     }
+    drop_json(root_attrs);
     name_axes(&mut nodes);
-    Ok(Nodes { nodes, summary })
+    Ok(Nodes { nodes: DeepValues(nodes), summary })
 }
 
 /// Names the axes of each unscaled array of `nodes` as h5netcdf's `phony_dims="sort"` does

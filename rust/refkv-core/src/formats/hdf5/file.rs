@@ -38,6 +38,7 @@ use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, NO_INDEX};
 use crate::parse::step::Step;
 use crate::rules::{self, num, Bound, Vars};
+use crate::infra::deep::Json;
 use crate::infra::text::{hex, utf8_or_latin1};
 use super::description::{self as dsc, Attribute, Chunked, Description, DimensionList, DimensionScale, Filter, Group, Link, Masked, Object, Storage, StorageKind, Text, Values};
 use serde_json::{json, Value as J};
@@ -692,12 +693,12 @@ impl Hdf5 {
                 let d = &a.data;
                 let t = &d[parts.datatype.0 as usize..(parts.datatype.0 + parts.datatype.1) as usize];
                 let dt = types::parse(t, self.h.budgets.datatype_depth)?;
-                e.datatype = Some(describe(&dt));
+                e.datatype = Some(Json(describe(&dt)));
                 e.type_hex = Some(hex(t));
                 let space = super::parse_dataspace(&d[parts.dataspace.0 as usize..(parts.dataspace.0 + parts.dataspace.1) as usize])?;
                 let Some(dims) = space.dims else {
                     e.dims = Some(None);
-                    e.value = Some(J::Null);
+                    e.value = Some(Json(J::Null));
                     return Ok(());
                 };
                 let n = super::product(&dims).saturating_mul(dt.size as u128);
@@ -708,7 +709,7 @@ impl Hdf5 {
                 if super::product(&dims) == 1 {
                     e.data = Some(hex(data));
                 }
-                e.value = values_json(&dt, &dims, data, self);
+                e.value = values_json(&dt, &dims, data, self).map(Json);
                 e.dims = Some(Some(dims));
                 Ok(())
             })();
@@ -869,7 +870,7 @@ impl Hdf5 {
             None => None,
         };
         Ok(dsc::Dataset {
-            datatype: describe(&dt),
+            datatype: Json(describe(&dt)),
             type_hex: hex(&type_message),
             dims: ds.dims.clone(),
             maxdims: ds.maxdims.as_ref().map(|m| m.iter().map(|&v| (v != UNDEFINED).then_some(v)).collect()),

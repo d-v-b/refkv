@@ -511,7 +511,7 @@ mod tests {
     /// A dataset of the datatype message `type_hex` and `dims`, of `layout` and `kind`.
     fn dataset(type_hex: &str, dims: &[u64], layout: Layout, kind: StorageKind) -> Dataset {
         Dataset {
-            datatype: json!(null), type_hex: type_hex.into(), dims: dims.to_vec(), maxdims: None, layout, filters: Vec::new(), fill: None,
+            datatype: crate::infra::deep::Json(json!(null)), type_hex: type_hex.into(), dims: dims.to_vec(), maxdims: None, layout, filters: Vec::new(), fill: None,
             external: None, chunked: None, storage: Storage { kind, element: None, object: None }, dimension_scale: None,
             dimension_list: None, values: None,
         }
@@ -559,7 +559,7 @@ mod tests {
     #[test]
     fn the_padding_is_the_groups_attributes() {
         let attribute = |name: &str, value| Attribute {
-            name: name.into(), shared: None, datatype: None, type_hex: None, dims: None, data: None, value: Some(value), error: None,
+            name: name.into(), shared: None, datatype: None, type_hex: None, dims: None, data: None, value: Some(crate::infra::deep::Json(value)), error: None,
         };
         let of = |attributes| pad(&File { superblock: 0, user_block: 0, refined: None, objects: vec![object(&[], Vec::new(), None), object(&[GROUP], attributes, None)] });
         assert_eq!(of(Vec::new()), Ok((0, 0)));

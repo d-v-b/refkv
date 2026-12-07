@@ -12,6 +12,7 @@
 use crate::error::Error;
 
 use super::hdf5_nodes::{name_axes, node_name, nodes, Nodes};
+use crate::infra::deep::{clone_json, drop_json, object};
 use crate::infra::url::object_url;
 use super::{arr, contiguous, key, Copied, CopiedChunk};
 use crate::formats::hdf5::description::{Description, File, Store};
@@ -72,7 +73,7 @@ fn contiguous_chunks(a: &J, threshold: usize) -> crate::error::Res<Option<(Vec<u
 pub fn reads(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     let threshold = chunking.copy_threshold;
     let mut out = Vec::new();
-    for node in &nodes(description.file()?, ir.limits())?.nodes {
+    for node in nodes(description.file()?, ir.limits())?.nodes.iter() {
         if let Some((_, chunks)) = contiguous_chunks(&node["array"], threshold)? {
             out.extend(contiguous::copy_reads(&chunks));
         }
@@ -223,7 +224,7 @@ pub fn hierarchy(ir: &Ir, description: &dyn AnyDescription, store: bool, chunkin
     } else {
         let Nodes { nodes, summary } = nodes(description.get::<Description>()?.file()?, ir.limits())?;
         let out = build(ir, &nodes, summary, "", "", &Copied::new(), chunking.copy_threshold, Some(&mut copies))?;
-        (nodes, out)
+        (nodes.take(), out)
     };
     Ok((nodes, out, copies))
 }
@@ -309,7 +310,8 @@ fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::er
             _ => empty,
         }
     }
-    let Nodes { nodes: mut named_nodes, mut summary } = nodes(file(description.files.get(named_key), &empty), limits)?;
+    let Nodes { nodes: named, mut summary } = nodes(file(description.files.get(named_key), &empty), limits)?;
+    let mut named_nodes = named.take();
     let mut files: HashMap<&str, Vec<J>> = HashMap::new();
     files.insert(named_key, named_nodes.clone());
     for (key, d) in &description.files {
@@ -318,7 +320,7 @@ fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::er
             // caller's refuses the store, naming it
             match nodes(file(Some(d), &empty), limits) {
                 Ok(n) => {
-                    files.insert(key, n.nodes);
+                    files.insert(key, n.nodes.take());
                 }
                 Err(e) if e.limit().is_some() => return Err(e),
                 Err(_) => {}
@@ -410,8 +412,15 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
     for (node, cut) in nodes.iter().zip(&cut) {
         let path = node["path"].as_str().unwrap_or("");
         let doc_key = if path.is_empty() { "zarr.json".to_string() } else { format!("{path}/zarr.json") };
-        let attributes: Map<String, J> = node["attributes"].as_object().cloned().unwrap_or_default();
-        let own = node["own"].clone();
+        // copied a level at a time: a compound's attributes and datatype nest as deep as its datatype
+        let attributes: Map<String, J> = match clone_json(&node["attributes"]) {
+            J::Object(m) => m,
+            other => {
+                drop_json(other);
+                Map::new()
+            }
+        };
+        let own = clone_json(&node["own"]);
         let a = &node["array"];
         if a.is_null() {
             docs.push((doc_key, declared_group(attributes, PROFILE, path.is_empty().then_some(source), Some(own))));
@@ -429,24 +438,24 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
             Some("none") if store.get("chunk").is_some() => shape_of(&store["chunk"]),
             _ => whole,
         };
-        let mut doc = json!({
-            "zarr_format": 3,
-            "node_type": "array",
-            "shape": shape,
-            "data_type": a["data_type"],
-            "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": chunk_shape}},
-            "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
-            "fill_value": a["fill_value"],
-            "codecs": a["codecs"],
-            "attributes": declare(attributes, PROFILE, None, Some(own)),
-        });
+        let mut doc = object([
+            ("zarr_format", json!(3)),
+            ("node_type", json!("array")),
+            ("shape", json!(shape)),
+            ("data_type", clone_json(&a["data_type"])),
+            ("chunk_grid", json!({"name": "regular", "configuration": {"chunk_shape": chunk_shape}})),
+            ("chunk_key_encoding", json!({"name": "default", "configuration": {"separator": "/"}})),
+            ("fill_value", clone_json(&a["fill_value"])),
+            ("codecs", clone_json(&a["codecs"])),
+            ("attributes", J::Object(declare(attributes, PROFILE, None, Some(own)))),
+        ]);
         if !a["dimension_names"].is_null() {
             doc["dimension_names"] = a["dimension_names"].clone();
         }
         docs.push((doc_key, doc));
     }
     for (k, d) in docs {
-        out.json(&k, &d);
+        out.json_owned(&k, d);
     }
     let mut refs = Refs::new(ir, out);
     let mut count = 0u64;

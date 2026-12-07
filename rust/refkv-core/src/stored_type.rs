@@ -4,6 +4,7 @@
 //! type, what those bytes mean, as Arrow lays a logical type over a physical one. The IR's own
 //! model: it names no output's data types, and an output's projection maps it to its own.
 
+use crate::infra::deep::{grow, object};
 use serde_json::{Value as J, json};
 
 /// The units of an instant or a duration, NumPy's datetime units.
@@ -150,8 +151,10 @@ pub struct Member {
 }
 
 /// A stored array's element type (spec/stored-array.md §2.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>). Its types
+/// nest as deep as the source's (an HDF5 datatype's, as deep as the caller's
+/// `hdf5.max_datatype_depth`): it is copied, compared, hashed and written a level at a time through
+/// [`grow`], and dropped a level at a time, as each of its walks below is.
 pub enum StoredType {
     /// an integer of `bits` bits, two's complement where `signed`; `order` for more than 8 bits of
     /// whole bytes (one not of whole bytes packs most significant bit first, as the description's
@@ -167,6 +170,87 @@ pub enum StoredType {
     Array { shape: Vec<u64>, of: Box<StoredType> },
     /// `logical` over `storage`
     Logical { logical: Logical, storage: Box<StoredType> },
+}
+
+impl Clone for StoredType {
+    fn clone(&self) -> StoredType {
+        grow(|| match self {
+            StoredType::Int { bits, signed, order } => StoredType::Int { bits: *bits, signed: *signed, order: *order },
+            StoredType::Float { format, order } => StoredType::Float { format: *format, order: *order },
+            StoredType::Bytes { size } => StoredType::Bytes { size: *size },
+            StoredType::Struct { size, members } => StoredType::Struct { size: *size, members: members.clone() },
+            StoredType::Array { shape, of } => StoredType::Array { shape: shape.clone(), of: of.clone() },
+            StoredType::Logical { logical, storage } => StoredType::Logical { logical: logical.clone(), storage: storage.clone() },
+        })
+    }
+}
+
+impl PartialEq for StoredType {
+    fn eq(&self, other: &StoredType) -> bool {
+        grow(|| match (self, other) {
+            (StoredType::Int { bits: a, signed: b, order: c }, StoredType::Int { bits: x, signed: y, order: z }) => a == x && b == y && c == z,
+            (StoredType::Float { format: a, order: b }, StoredType::Float { format: x, order: y }) => a == x && b == y,
+            (StoredType::Bytes { size: a }, StoredType::Bytes { size: x }) => a == x,
+            (StoredType::Struct { size: a, members: b }, StoredType::Struct { size: x, members: y }) => a == x && b == y,
+            (StoredType::Array { shape: a, of: b }, StoredType::Array { shape: x, of: y }) => a == x && b == y,
+            (StoredType::Logical { logical: a, storage: b }, StoredType::Logical { logical: x, storage: y }) => a == x && b == y,
+            _ => false,
+        })
+    }
+}
+
+impl Eq for StoredType {}
+
+impl std::hash::Hash for StoredType {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        grow(|| {
+            std::mem::discriminant(self).hash(h);
+            match self {
+                StoredType::Int { bits, signed, order } => (bits, signed, order).hash(h),
+                StoredType::Float { format, order } => (format, order).hash(h),
+                StoredType::Bytes { size } => size.hash(h),
+                StoredType::Struct { size, members } => (size, members).hash(h),
+                StoredType::Array { shape, of } => (shape, of).hash(h),
+                StoredType::Logical { logical, storage } => (logical, storage).hash(h),
+            }
+        })
+    }
+}
+
+impl std::fmt::Debug for StoredType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        grow(|| match self {
+            StoredType::Int { bits, signed, order } => f.debug_struct("Int").field("bits", bits).field("signed", signed).field("order", order).finish(),
+            StoredType::Float { format, order } => f.debug_struct("Float").field("format", format).field("order", order).finish(),
+            StoredType::Bytes { size } => f.debug_struct("Bytes").field("size", size).finish(),
+            StoredType::Struct { size, members } => f.debug_struct("Struct").field("size", size).field("members", members).finish(),
+            StoredType::Array { shape, of } => f.debug_struct("Array").field("shape", shape).field("of", of).finish(),
+            StoredType::Logical { logical, storage } => f.debug_struct("Logical").field("logical", logical).field("storage", storage).finish(),
+        })
+    }
+}
+
+impl Drop for StoredType {
+    /// Its parts moved into a list on the heap first, and each part's in turn: a type nested
+    /// `n` deep drops in one frame, not `n`.
+    fn drop(&mut self) {
+        let mut parts = Vec::new();
+        take_parts(self, &mut parts);
+        while let Some(mut t) = parts.pop() {
+            take_parts(&mut t, &mut parts);
+        }
+    }
+}
+
+/// Moves the types `t` is made of into `into`, leaving it none.
+fn take_parts(t: &mut StoredType, into: &mut Vec<StoredType>) {
+    match t {
+        StoredType::Struct { members, .. } => into.extend(std::mem::take(members).into_iter().map(|m| m.of)),
+        StoredType::Array { of: part, .. } | StoredType::Logical { storage: part, .. } => {
+            into.push(std::mem::replace(&mut **part, StoredType::Bytes { size: 0 }));
+        }
+        StoredType::Int { .. } | StoredType::Float { .. } | StoredType::Bytes { .. } => {}
+    }
 }
 
 impl StoredType {
@@ -186,7 +270,7 @@ impl StoredType {
 
     /// The bits of one element; None past 2^64.
     pub fn bits(&self) -> Option<u64> {
-        crate::infra::deep::grow(|| {
+        grow(|| {
             match self {
                 StoredType::Int { bits, .. } => Some(*bits),
                 StoredType::Float { format, .. } => Some(format.bits()),
@@ -200,7 +284,7 @@ impl StoredType {
     /// The bytes of one element, where it is of whole bytes; None past 2^64, or for a part not of
     /// whole bytes.
     pub fn bytes(&self) -> Option<u64> {
-        crate::infra::deep::grow(|| {
+        grow(|| {
             match self {
                 StoredType::Int { bits, .. } => (bits % 8 == 0).then_some(bits / 8),
                 StoredType::Float { format, .. } => Some(format.bits() / 8),
@@ -214,7 +298,7 @@ impl StoredType {
     /// The byte order of its first number of more than 8 bits, in member and storage order; None
     /// where it has none.
     pub fn order(&self) -> Option<Order> {
-        crate::infra::deep::grow(|| {
+        grow(|| {
             match self {
                 StoredType::Int { order, .. } => *order,
                 StoredType::Float { order, .. } => Some(*order),
@@ -228,7 +312,7 @@ impl StoredType {
 
     /// The types it is made of, itself included.
     pub fn count(&self) -> u64 {
-        crate::infra::deep::grow(|| {
+        grow(|| {
             1 + match self {
                 StoredType::Int { .. } | StoredType::Float { .. } | StoredType::Bytes { .. } => 0,
                 StoredType::Struct { members, .. } => members.iter().map(|m| m.of.count()).sum(),
@@ -239,22 +323,51 @@ impl StoredType {
         })
     }
 
+    /// A structure's size and members, moved out of it; Err(itself) for any other type. (It drops a
+    /// level at a time, so its parts move out through this, not a pattern.)
+    pub fn into_struct(mut self) -> Result<(u64, Vec<Member>), StoredType> {
+        if let StoredType::Struct { size, members } = &mut self {
+            return Ok((*size, std::mem::take(members)));
+        }
+        Err(self)
+    }
+
+    /// The `kind` of its JSON form ([`StoredType::to_json`]).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            StoredType::Int { .. } => "int",
+            StoredType::Float { .. } => "float",
+            StoredType::Bytes { .. } => "bytes",
+            StoredType::Struct { .. } => "struct",
+            StoredType::Array { .. } => "array",
+            StoredType::Logical { logical, .. } => match logical {
+                Logical::Bool => "bool",
+                Logical::Complex => "complex",
+                Logical::String { .. } => "string",
+                Logical::Enum { .. } => "enum",
+                Logical::Instant { .. } => "instant",
+                Logical::Duration { .. } => "duration",
+            },
+        }
+    }
+
     /// Its JSON form (spec/stored-array.md §2.6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>).
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>), each
+    /// part's form moved into its own, not copied.
     pub fn to_json(&self) -> J {
-        crate::infra::deep::grow(|| {
+        grow(|| {
             match self {
                 StoredType::Int { bits, signed, order } => {
                     json!({"kind": "int", "bits": bits, "signed": signed, "order": order.map(Order::name)})
                 }
                 StoredType::Float { format, order } => json!({"kind": "float", "format": format.name(), "order": order.name()}),
                 StoredType::Bytes { size } => json!({"kind": "bytes", "size": size}),
-                StoredType::Struct { size, members } => json!({
-                    "kind": "struct",
-                    "size": size,
-                    "members": members.iter().map(|m| json!({"name": m.name, "offset": m.offset, "type": m.of.to_json()})).collect::<Vec<J>>(),
-                }),
-                StoredType::Array { shape, of } => json!({"kind": "array", "shape": shape, "of": of.to_json()}),
+                StoredType::Struct { size, members } => object([
+                    ("kind", json!("struct")),
+                    ("size", json!(size)),
+                    ("members", J::Array(members.iter().map(|m| object([("name", json!(m.name)), ("offset", json!(m.offset)), ("type", m.of.to_json())])).collect())),
+                ]),
+                StoredType::Array { shape, of } => object([("kind", json!("array")), ("shape", json!(shape)), ("of", of.to_json())]),
                 StoredType::Logical { logical, storage } => {
                     let mut j = match logical {
                         Logical::Bool => json!({"kind": "bool"}),
@@ -282,7 +395,7 @@ impl StoredType {
     /// of a unit not NumPy's, or an enumeration with two members of one name or a value out of its
     /// integer's range.
     pub fn problem(&self) -> Option<String> {
-        crate::infra::deep::grow(|| {
+        grow(|| {
             match self {
                 StoredType::Int { bits: 0, .. } => Some("an integer of no bits".into()),
                 StoredType::Int { bits, order, .. } if (*bits > 8 && bits % 8 == 0) != order.is_some() => {
@@ -323,9 +436,9 @@ impl StoredType {
                         _ => false,
                     };
                     if !takes {
-                        let kind = self.to_json()["kind"].as_str().unwrap_or("").to_string();
+                        let kind = self.kind();
                         let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
-                        return Some(format!("{article} {kind} over {}", storage.to_json()["kind"].as_str().unwrap_or("")));
+                        return Some(format!("{article} {kind} over {}", storage.kind()));
                     }
                     if let (Logical::Enum { members }, StoredType::Int { bits, signed, .. }) = (logical, &**storage) {
                         let (least, most) = if *signed { (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1) } else { (0, (1i128 << bits) - 1) };
@@ -400,6 +513,54 @@ mod tests {
             assert_eq!((t.bits(), t.count(), t.order(), t.problem()), (bits, count, order, None), "{t:?}");
             assert_eq!(t.bytes(), bits.filter(|b| b % 8 == 0).map(|b| b / 8), "{t:?}");
         }
+    }
+
+    /// A type `n` levels deep: structures of one member and arrays of one element in turn, over a
+    /// byte.
+    fn nested(n: usize) -> StoredType {
+        let mut t = int(8, false, None);
+        for k in 0..n {
+            t = if k % 2 == 0 {
+                StoredType::Struct { size: 1, members: vec![Member { name: "a".into(), offset: 0, of: t }] }
+            } else {
+                StoredType::Array { shape: vec![1], of: Box::new(t) }
+            };
+        }
+        t
+    }
+
+    /// A type far deeper than any default bound lets a source's nest is copied, compared, hashed,
+    /// sized, checked, written and dropped as a shallow one is, on a thread with a small stack; its
+    /// JSON form's members are in the order they have always been.
+    #[test]
+    fn a_deep_type_is_copied_compared_written_and_dropped_a_level_at_a_time() {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+            use std::hash::BuildHasher;
+            use std::collections::hash_map::RandomState;
+            let text = crate::infra::deep::to_text(&nested(2).to_json());
+            assert_eq!(text, r#"{"kind":"array","shape":[1],"of":{"kind":"struct","size":1,"members":[{"name":"a","offset":0,"type":{"kind":"int","bits":8,"signed":false,"order":null}}]}}"#);
+            let deep = nested(20_000);
+            let copy = deep.clone();
+            assert!(copy == deep && copy != nested(19_999));
+            let hasher = RandomState::new();
+            assert_eq!(hasher.hash_one(&copy), hasher.hash_one(&deep));
+            assert_eq!((deep.bits(), deep.count(), deep.order(), deep.problem(), deep.kind()), (Some(8), 20_001, None, None, "array"));
+            let j = deep.to_json();
+            assert!(crate::infra::deep::to_text(&j).starts_with(r#"{"kind":"array","shape":[1],"of":{"kind":"struct""#));
+            crate::infra::deep::drop_json(j);
+            assert!(format!("{deep:?}").starts_with("Array { shape: [1], of: Struct { size: 1, members: [Member { name: \"a\""));
+            drop(copy);
+            drop(deep);
+        }).unwrap().join().unwrap();
+    }
+
+    /// A structure's parts move out of it; any other type is given back.
+    #[test]
+    fn a_structures_parts_move_out_of_it() {
+        let members = vec![Member { name: "a".into(), offset: 0, of: int(8, false, None) }];
+        assert_eq!(StoredType::Struct { size: 1, members: members.clone() }.into_struct(), Ok((1, members)));
+        assert_eq!(nested(1).into_struct().map(|(size, _)| size), Ok(1));
+        assert_eq!(int(8, false, None).into_struct(), Err(int(8, false, None)));
     }
 
     fn enum_member(name: &str, value: i128) -> EnumMember {

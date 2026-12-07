@@ -160,7 +160,7 @@ pub fn data_type_of(bits: u64, signed: bool) -> String {
     if bits == 1 {
         return "bool".into();
     }
-    let zarr = sample_type(bits, signed, Order::Little).and_then(|t| data_type::of(&t).ok()).map(|d| d.zarr);
+    let zarr = sample_type(bits, signed, Order::Little).and_then(|t| data_type::of(&t).ok()).map(data_type::Dtype::take_zarr);
     // a size the profile's rules refuse: its own name, rather than another size's
     zarr.as_ref().and_then(serde_json::Value::as_str).map_or_else(|| format!("{}int{bits}", if signed { "" } else { "u" }), str::to_string)
 }
