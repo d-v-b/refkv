@@ -93,6 +93,24 @@ fn per_plane<T: Clone>(count: u128, value: T) -> Res<Vec<T>> {
     }
 }
 
+/// The planes of the sizes `t` × `c` × `z`, counted against the budget `tiff.max_planes` (`ome_planes`,
+/// formats/tiff/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>):
+/// the exact total, or the budget error, which states the total exactly, or as binary64 where no
+/// 128-bit integer holds it. A total no 128-bit integer holds exceeds every value a caller can set.
+fn plane_total(rules: &Bound, t: u64, c: u64, z: u64) -> Res<u128> {
+    let exact = (t as u128).checked_mul(c as u128).and_then(|n| n.checked_mul(z as u128)).and_then(|n| i128::try_from(n).ok());
+    let planes = match exact {
+        Some(n) => int(n),
+        None => num(t as f64 * c as f64 * z as f64),
+    };
+    let shown = rules::show(&planes);
+    rules.check("ome_planes", rules::env([("planes", planes)]))?;
+    match exact {
+        Some(n) => Ok(n as u128),
+        None => Err(rules.over("max_planes", format!("{shown} planes is more than {}", rules.limit_u64("max_planes")))),
+    }
+}
+
 /// A Micro-Manager stack's planes across its files.
 struct MmStack {
     /// frames, channels, slices
@@ -1057,14 +1075,13 @@ impl Src<'_> {
             size_c = spp;
         }
         let plane_c = if spp > 1 { 1 } else { size_c };
-        let count = (size_t as u128) * (plane_c as u128) * (size_z as u128);
+        let count = plane_total(&self.rules, size_t, plane_c, size_z)?;
         let files = ome.as_ref().map(|o| {
             let mut u: Vec<&String> = o.tiff_data.iter().filter_map(|t| t.1.as_ref()).collect();
             u.sort();
             u.dedup();
             u.len()
         });
-        self.rules.check("ome_planes", rules::env([("planes", num(count as f64))]))?;
         let mut plane_ifd: Vec<i128> = per_plane(count, -1)?;
         let plane = |t: u64, c: u64, z: u64| ((t * plane_c + c) * size_z + z) as usize;
         // the files the OME-XML names, by each TiffData (formats/tiff/spec.md §7.4
@@ -1717,7 +1734,7 @@ impl Src<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{per_plane, shard_strips, Level};
+    use super::{per_plane, plane_total, shard_strips, Level};
 
     #[test]
     fn a_plane_count_is_filled_or_refused() {
@@ -1728,6 +1745,32 @@ mod tests {
             let e = per_plane(count, -1i128).unwrap_err();
             assert_eq!(e.to_string(), format!("{count} planes do not fit in memory"));
         }
+    }
+
+    #[test]
+    fn a_plane_total_of_any_size_is_counted_against_the_budget() {
+        let defaults = crate::rules::defaults("tiff");
+        let raised = crate::rules::bound("tiff", &crate::limits::Limits::new([("tiff.max_planes", u64::MAX)]).unwrap());
+        let big = (1u64 << 53) - 1;
+        // (t, c, z, the total)
+        for (t, c, z, total) in [(1, 1, 1, 1u128), (2, 3, 4, 24), (10, 100, 100, 100000), (big, 1, 1, big as u128)] {
+            assert_eq!(plane_total(&raised, t, c, z).unwrap(), total);
+            if total <= 100000 {
+                assert_eq!(plane_total(&defaults, t, c, z).unwrap(), total);
+            }
+        }
+        // past the budget, at the default and at the largest value a caller can set, whether or
+        // not a 128-bit integer holds the total
+        let shown = crate::rules::show(&crate::rules::num(big as f64 * big as f64 * big as f64));
+        for (rules, limit) in [(&defaults, 100000), (&raised, u64::MAX)] {
+            for (t, c, z, planes) in [(big, big, 1, ((big as u128) * (big as u128)).to_string()), (big, big, big, shown.clone())] {
+                let e = plane_total(rules, t, c, z).unwrap_err();
+                assert_eq!(e.limit(), Some("tiff.max_planes"));
+                assert_eq!(e.to_string(), format!("budget: {planes} planes is more than {limit} (limit \"tiff.max_planes\")"));
+            }
+        }
+        let e = plane_total(&defaults, 1, 1, 100001).unwrap_err();
+        assert_eq!(e.to_string(), "budget: 100001 planes is more than 100000 (limit \"tiff.max_planes\")");
     }
 
     #[test]
