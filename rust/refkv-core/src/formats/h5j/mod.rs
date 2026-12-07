@@ -582,4 +582,43 @@ mod tests {
             assert_eq!(channel_number(name.as_bytes()), want, "{name}");
         }
     }
+
+    /// A channel's MP4 file of `tracks` 4:2:0 H.264 tracks of IDs 1, 2, ..., each of two
+    /// samples in one group of pictures.
+    fn channel_of(tracks: u64) -> description::Channel {
+        use crate::formats::mp4::description::{Description as Mp4, Elements, Entry, SpsFields, Track as Mp4Track, VideoConfig};
+        let fields = SpsFields { profile: 100, level: 30, chroma: 1, luma_bits: 8, chroma_bits: 8 };
+        let entry = Entry {
+            typ: "avc1".into(), width: 64, height: 48, channels: 0, sample_rate: 0, sound_version: 0, sample_size: 0, lpcm_flags: 0,
+            lpcm_packet: 0, video_config: Some(VideoConfig { box_type: "avcC".into(), data: "AA==".into(), fields: Some(fields) }),
+            esds: None, pcmc: None, enda: None, jpeg: None,
+        };
+        let track = |id| Mp4Track {
+            index: 0, id, handler: "vide".into(), timescale: 1000, duration: 0, edits: Vec::new(), samples: 2, sizes: vec![8], bytes: 16,
+            stz2: false, stsz_sample_size: None, sample_descriptions: 1, entries: 1, other_description: false, entry: Some(entry.clone()),
+            pts: Some(vec![0, 1]), sync: Some(vec![0]), elements: Elements { trak: 0, first: None },
+        };
+        let mp4 = Mp4 { brand: None, timescale: 1000, duration: 0, tracks: (1..=tracks).map(track).collect() };
+        description::Channel { name: "Channel_0".into(), path: "Channels/Channel_0".into(), offset: 0, length: 16, unread: None, mp4: Some(mp4) }
+    }
+
+    /// A channel's MP4 file of two tracks holds no channel's pictures, for that reason, within the
+    /// track budget `mp4.max_group` and past it alike.
+    #[test]
+    fn a_channel_of_two_tracks_has_its_reason_whatever_the_group_budget() {
+        let reason = "its MP4 file has 2 tracks, not one";
+        for limit in [1, 2] {
+            let mp4 = crate::rules::bound("mp4", &crate::limits::Limits::new([("mp4.max_group", limit)]).unwrap());
+            let coded = coded(&channel_of(2), &Ok((0, 0)), &mp4).unwrap().map(|_| ());
+            assert_eq!(coded, Err(reason.to_string()), "{limit}");
+        }
+    }
+
+    /// A channel's MP4 file of one track past `mp4.max_group` refuses the file, naming the budget.
+    #[test]
+    fn a_channel_of_one_track_past_the_group_budget_refuses() {
+        let mp4 = crate::rules::bound("mp4", &crate::limits::Limits::new([("mp4.max_group", 1)]).unwrap());
+        let refused = coded(&channel_of(1), &Ok((0, 0)), &mp4).err().unwrap();
+        assert_eq!(refused.limit(), Some("mp4.max_group"));
+    }
 }

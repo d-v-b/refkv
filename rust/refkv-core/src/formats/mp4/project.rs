@@ -622,6 +622,31 @@ mod plan_tests {
         }
     }
 
+    /// The track budget `mp4.max_group` refuses only a track that would be zarrified: within it, a
+    /// track of an earlier zarrified track's ID has that reason; past it, so does such a track whose
+    /// own groups pass it, while the first track is zarrified within it.
+    #[test]
+    fn a_track_of_an_earlier_tracks_id_has_its_reason_past_the_group_budget() {
+        let mut long = track("vide", 1, avc1(1, 8));
+        long.sync = Some(vec![0]); // one group of its 2 samples
+        let d = described(vec![track("vide", 1, avc1(1, 8)), long]);
+        let reason = Err("its track ID 1 is an earlier zarrified track's".to_string());
+        for limit in [1, 2] {
+            let plans = codings(&d, &crate::rules::bound("mp4", &crate::limits::Limits::new([("mp4.max_group", limit)]).unwrap())).unwrap();
+            assert!(matches!(plans[0], Ok(Coding::Video { .. })), "{:?}", plans[0]);
+            assert_eq!(plans[1], reason, "{limit}");
+        }
+    }
+
+    /// A track of its own ID past `mp4.max_group` refuses the file, naming the budget.
+    #[test]
+    fn a_track_past_the_group_budget_refuses() {
+        let mut long = track("vide", 1, avc1(1, 8));
+        long.sync = Some(vec![0]);
+        let refused = codings(&described(vec![long]), &crate::rules::bound("mp4", &crate::limits::Limits::new([("mp4.max_group", 1)]).unwrap())).unwrap_err();
+        assert_eq!(refused.limit(), Some("mp4.max_group"));
+    }
+
     #[test]
     fn a_file_with_no_track_to_zarrify_has_no_plan() {
         let d = described(vec![track("text", 2, Some(entry("tx3g")))]);
