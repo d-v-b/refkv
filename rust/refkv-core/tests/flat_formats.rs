@@ -323,7 +323,7 @@ fn read(text: &str, module: &[String], bare: &BTreeSet<String>) -> Read {
                 if inline.last().is_some_and(|(_, d)| *d == depth) {
                     inline.pop();
                 }
-                depth -= 1;
+                depth = depth.saturating_sub(1);
             }
             _ => {}
         }
@@ -609,8 +609,10 @@ fn every_profile_is_its_own_format() {
             _ => {}
         }
     }
+    // read every source under src/ always, so that a source the scan cannot read fails now
+    let anywhere = hooks_anywhere();
     if PENDING.is_empty() {
-        for rel in hooks_anywhere() {
+        for rel in anywhere {
             wrong.push(format!("src/{rel}: hooks remain, though no family is pending"));
         }
     }
@@ -674,7 +676,7 @@ fn file_named(format: Format, path: &Path) -> Result<&'static str, String> {
 /// it that it names (spec/zarrify.md §1.9
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>): a
 /// file that names siblings is read so. A probe is found as a host that lists finds it (the
-/// section's **Case**, `beside::found_key`).
+/// section's **Case**, `beside::found_key`, for a format whose `case` is set; at its key otherwise).
 fn beside_named(format: Format, path: &Path) -> refkv_core::error::Res<&'static str> {
     use refkv_core::error::Error;
     let store = StoreFormat::from_name(format.name())
@@ -691,8 +693,13 @@ fn beside_named(format: Format, path: &Path) -> refkv_core::error::Res<&'static 
     while let Some(reqs) = r.poll()? {
         if reqs.is_empty() {
             for k in r.probes() {
-                let found = refkv_core::parse::beside::found_key(&k, list)
-                    .map_err(|(a, b)| Error::Rejected(format!("{a} {b}")))?;
+                // a host folds case only for a format that asks it to (`case`)
+                let found = if store.case() {
+                    let found = refkv_core::parse::beside::found_key(&k, list);
+                    found.map_err(|(a, b)| Error::Rejected(format!("{a} {b}")))?
+                } else {
+                    Some(k.clone())
+                };
                 match found.filter(|f| dir.join(f).is_file()) {
                     Some(f) if f == k => r.found(Some(std::fs::metadata(dir.join(&f)).unwrap().len()))?,
                     Some(f) => r.found_as(std::fs::metadata(dir.join(&f)).unwrap().len(), &f)?,
