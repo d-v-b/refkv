@@ -1054,15 +1054,21 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
 /// asks for: the rest of its first 552 bytes, of its first 65,600 when no detector claims the
 /// file, and what the profiles' detectors read. The host loops `step()`, (ranges, None) the
 /// (offset, length) ranges to read and `feed`, (None, name) the chosen profile, and (None, None)
-/// when no profile's detector claims the file.
+/// when no profile's detector claims the file. `limits`: the caller's (`choose_rounds`, and
+/// `requests` and `bytes_read`, which each range asked for is charged to); `reads()`: the
+/// requests asked for and their bytes.
 #[pyclass(name = "Chooser", module = "refkv._core")]
 pub struct PyChooser(refkv_core::run::choose::Chooser);
 
 #[pymethods]
 impl PyChooser {
     #[new]
-    fn new(held: Vec<u8>, size: u64) -> Self {
-        PyChooser(refkv_core::run::choose::Chooser::new(held, size))
+    #[pyo3(signature = (held, size, limits=None))]
+    fn new(held: Vec<u8>, size: u64, limits: Option<HashMap<String, i128>>) -> PyResult<Self> {
+        Ok(PyChooser(refkv_core::run::choose::Chooser::limited(held, size, &limits_of(limits)?)))
+    }
+    fn reads(&self) -> (u64, u64) {
+        self.0.reads()
     }
     fn step(&mut self) -> PyResult<(Option<Vec<(u64, u64)>>, Option<&'static str>)> {
         use refkv_core::run::choose::Choice;

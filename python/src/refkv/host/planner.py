@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import email.utils
 import http.client
+import json
 import mmap
 import os
 import random
@@ -510,7 +511,12 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
         for o, data, dt in seeds:
             run.seed_read(o, data, dt)
     except _core.Rejected as e:
-        raise rejection(e) from None
+        refused = rejection(e)
+        # what it read before it refused (`Rejected.reads`), as `refkv.host.runs.reads_of` counts it
+        stats = json.loads(run.stats())
+        refused.reads = {"requests": int(stats["requests"]) + int(transport.remote),
+                         "bytes": int(stats["bytes"]) + len(transport.head[1])}
+        raise refused from None
     return run
 
 

@@ -345,7 +345,7 @@ async def parse_async(location: str, options: Options, *,
     transport = await asyncio.to_thread(open_transport, location, policy, registry)
     seeds = None
     if fmt is None:
-        choice = await chosen(transport)
+        choice = await chosen(transport, options.limits)
         if choice is None:
             raise Rejected(NOT_SUPPORTED)
         fmt, seeds = choice

@@ -214,3 +214,11 @@ def test_a_linked_file_is_followed_by_the_default_limits_and_refused_past_a_lowe
     for limits in ({}, {"hdf5.max_strings": 2**62}):
         # the linked file's root is not presented: the link is not followed
         assert "b/zarr.json" not in entries("many", **limits)
+
+
+def test_a_choice_refused_carries_what_the_chooser_read():
+    """Choosing a file's profile reads within the caller's limits: a choice past one is refused
+    naming it, with what the chooser read (`Rejected.reads`)."""
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(paths.fixture("tiff/ome_set_c.ome.tif")), limits={"choose_rounds": 0})
+    assert (e.value.limit, e.value.reads) == ("choose_rounds", {"requests": 1, "bytes": 552})

@@ -64,6 +64,8 @@ RESOURCE = [
 # limit it passes
 CASES: dict[str, tuple[str, int]] = {
     "bytes_read": ("npy/npy_c_float64.npy", 10),
+    # a file whose detector reads past its first bytes (an OME-TIFF's IFDs)
+    "choose_rounds": ("tiff/ome_set_c.ome.tif", 0),
     "czi.max_attachments": ("czi/czi_parts_primary.czi", 0),
     "czi.max_entries": ("czi/czi_gray8_single.czi", 0),
     "czi.max_images": ("czi/czi_gray8_single.czi", 0),

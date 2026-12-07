@@ -201,8 +201,11 @@ bytes read before it; and its registry entry (`formats/<name>/profile.json`) the
 `sniff`. The signatures and detectors are tested in ascending precedence, those of equal
 precedence in order of the profiles' names, and the first that matches chooses the profile: a
 profile whose files are also another's precedes it (NDPI's and QPTIFF's detectors precede TIFF's
-signature). A detector that needs more than 16 rounds of reads in all is not cheap: the file is
-rejected, and may be read by naming its profile ([§1.7](#17-named-inputs-and-layouts)). When none
+signature). Choosing reads within the caller's limits ([§1.10](#110-limits)): each range read is a
+request of the run's, charged to `requests` and `bytes_read` as it is made, and a detector that needs
+more rounds of reads in all than `choose_rounds` (16 unless the caller sets it) is not cheap: the
+file is refused naming the limit, and is read by naming its profile, which is then not chosen
+([§1.7](#17-named-inputs-and-layouts)), or with the limit raised. When none
 matches, the same is done with the late signatures of those documents that state one, tests on
 `L`, the file's first `min(65600, size)` bytes. A host that reads no further than a signature needs reads `H` first, and
 `L` only then. A file that no signature matches, and whose first bytes are a gzip member's
@@ -964,10 +967,11 @@ refkv's own limits have plain names:
 | `manifest` | the manifest's bytes beyond the chunk map's ([stored-array.md §4.3](stored-array.md#43-the-manifest)), which a host asks an IR for | `2^26 + 16 × Z` |
 | `arrays` | the arrays table's bytes ([stored-array.md §4.4](stored-array.md#44-the-arrays-table)), which a host asks an IR for | `2^26 + 16 × Z` |
 | `files` | the files a run probes beside the named one ([§1.9](#19-sources-beside-the-input), **Bounds**) | `2^16` |
-| `requests` | a run's requests | a file: `2^20 + floor(Z / 64)`; a store: `2^20 + 4 × o` |
+| `requests` | a run's requests, choosing a file's profile's among them ([§1.2](#12-input)) | a file: `2^20 + floor(Z / 64)`; a store: `2^20 + 4 × o` |
 | `bytes_read` | the bytes a run's requests read | `2^24 + 2 × Z` |
 | `json_bytes` | the bytes of a JSON document a store's profile reads ([§1.6](#16-json-documents)) | `2^24` |
 | `json_depth` | how deep the arrays and objects of such a document nest | `256` |
+| `choose_rounds` | the rounds of reads choosing a file's profile takes ([§1.2](#12-input)) | `16` |
 
 A format's limits have its profile's name before theirs, `<profile>.<name>` (`tiff.max_ifds`,
 `hdf5.walk_depth`, `lif.max_depth`). Each is a limit of the profile's source model that the model's

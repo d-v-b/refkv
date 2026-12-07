@@ -114,3 +114,65 @@ fn a_host_that_gives_fewer_first_bytes_than_asked_is_an_internal_error() {
     let e = c.step().unwrap_err().to_string();
     assert!(e.contains("the host gave 100 of the file's first 552 bytes"), "{e}");
 }
+
+/// The chooser over the fixture `key` within the caller's limits `set`: its choice, and what it
+/// asked for (`Chooser::reads`).
+fn chosen_within(key: &str, set: &[(&str, u64)]) -> refkv_core::error::Res<(Option<&'static str>, (u64, u64))> {
+    use refkv_core::run::choose::{Choice, Chooser};
+    let data = std::fs::read(common::fixture(key)).unwrap();
+    let limits = refkv_core::limits::Limits::new(set.iter().copied()).unwrap();
+    let mut c = Chooser::limited(Vec::new(), data.len() as u64, &limits);
+    loop {
+        match c.step()? {
+            Choice::Read(r) => {
+                for (o, n) in r {
+                    c.feed(o, data[o as usize..(o + n) as usize].to_vec());
+                }
+            }
+            Choice::Chosen(f) => return Ok((Some(f.name()), c.reads())),
+            Choice::None => return Ok((None, c.reads())),
+        }
+    }
+}
+
+/// A file whose detector reads past its first bytes (an OME-TIFF's IFDs), and one whose signature
+/// is in them.
+const NEEDS_A_ROUND: &str = "tiff/ome_set_c.ome.tif";
+const SIGNED: &str = "npy/npy_c_float64.npy";
+
+/// The chooser reads within the caller's limits (spec/zarrify.md §1.10
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): each range it asks for
+/// is a request of its bytes, and raised limits choose as the defaults do.
+#[test]
+fn the_chooser_reads_within_the_callers_limits() {
+    for key in [NEEDS_A_ROUND, SIGNED] {
+        let data = std::fs::read(common::fixture(key)).unwrap();
+        let mut asked = (0, 0);
+        let plain = choose(data.len() as u64, |o, n| {
+            asked = (asked.0 + 1, asked.1 + n);
+            Ok(data[o as usize..(o + n) as usize].to_vec())
+        }).unwrap().map(|(f, _)| f.name());
+        assert_eq!(chosen_within(key, &[]).unwrap(), (plain, asked), "{key}");
+        let raised = [("choose_rounds", 1 << 62), ("requests", 1 << 62), ("bytes_read", 1 << 62)];
+        assert_eq!(chosen_within(key, &raised).unwrap(), (plain, asked), "{key}");
+        let exact = [("choose_rounds", 16), ("requests", asked.0), ("bytes_read", asked.1)];
+        assert_eq!(chosen_within(key, &exact).unwrap(), (plain, asked), "{key}");
+    }
+    assert_eq!(chosen_within(NEEDS_A_ROUND, &[]).unwrap().0, Some("tiff"));
+}
+
+#[test]
+fn a_choice_past_choose_rounds_is_refused_naming_it() {
+    assert_eq!(chosen_within(NEEDS_A_ROUND, &[("choose_rounds", 0)]).err(), Some(refkv_core::error::Error::over("choose_rounds",
+        "the profile could not be chosen in 0 rounds of reads: name the input's profile, which is then not chosen, or raise the limit")));
+}
+
+#[test]
+fn a_choice_past_requests_is_refused_naming_it() {
+    assert_eq!(chosen_within(SIGNED, &[("requests", 0)]).err(), Some(refkv_core::error::Error::over("requests", "more than 0 reads")));
+}
+
+#[test]
+fn a_choice_past_bytes_read_is_refused_naming_it() {
+    assert_eq!(chosen_within(SIGNED, &[("bytes_read", 10)]).err(), Some(refkv_core::error::Error::over("bytes_read", "more than 10 read")));
+}
