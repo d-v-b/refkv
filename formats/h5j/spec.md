@@ -292,12 +292,13 @@ these holds, checked in this order; the first that holds is its **reason** ([§5
 - `/Channels`'s `pad_right` or `pad_bottom` is not one integer of at least 0;
 - `pad_right` is not less than `W`, or `pad_bottom` not less than `H`.
 
-A channel's MP4 file of one track past a budget of the MP4 profile
-([mp4.md §8.1](../mp4/spec.md#81-boxes), [§8.2](../mp4/spec.md#82-tracks)) is
-no channel's reason: the input is refused with that budget's error, which names its limit, and
-which the caller raises to read the channel
-([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). A file of other than one track has
-the reason that it has other than one track, whatever its tracks' budgets.
+A channel's MP4 file past a budget the MP4 profile checks as it reads the file (its boxes',
+[mp4.md §8.1](../mp4/spec.md#81-boxes), and `mp4.jpeg_head`) is no channel's reason: the input is
+refused with that budget's error, which names its limit, and which the caller raises to read the
+channel ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). So is a file of one track past
+a budget of the check of its tracks (`mp4.max_group`, [mp4.md §8.2](../mp4/spec.md#82-tracks)); a
+file of other than one track has the reason that it has other than one track, whatever its tracks'
+budgets of that check.
 
 ### 8.3 Checks
 
