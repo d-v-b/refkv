@@ -3,35 +3,59 @@
   "limits": {
     "hdf4.attribute_bytes": {
       "input": "hdf4_methods.hdf",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "large_attribute"
+      }
     },
     "hdf4.chunk_table_bytes": {
       "input": "hdf4_small.hdf",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "default is 2^26 bytes; an input past it holds a chunk table of more than 64 MiB in the file, too large to build in a test"
+      }
     },
     "hdf4.header_bytes": {
       "input": "hdf4_methods.hdf",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "long_version"
+      }
     },
     "hdf4.max_blocks": {
       "input": "hdf4_methods.hdf",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "many_blocks"
+      }
     },
     "hdf4.max_chunks": {
       "input": "hdf4_small.hdf",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "default is 2^20 chunks; a chunk is an element of a 16-bit ref (at most 65535 of tag 61), so only a patched file that places one element many times passes it, and it presents more than 2^20 chunk references, too many for a test"
+      }
     },
     "hdf4.max_descriptors": {
       "input": "hdf4_methods.hdf",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "many_descriptors"
+      }
     },
     "hdf4.max_linked_blocks": {
       "input": "hdf4_tables.hdf",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "many_linked_blocks"
+      }
     },
     "hdf4.max_rounds": {
       "input": "hdf4_methods.hdf",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "many_rounds"
+      }
     }
   },
   "read_around": [

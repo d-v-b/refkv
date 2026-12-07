@@ -3,7 +3,10 @@
   "limits": {
     "dicom.max_depth": {
       "input": "dicom_explicit_sequences_mono8.dcm",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "dicom_reject_depth.dcm"
+      }
     }
   },
   "resource": [

@@ -3,7 +3,10 @@
   "limits": {
     "h5j.max_channels": {
       "input": "h5j_8bit.h5j",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "many_channels"
+      }
     }
   }
 }

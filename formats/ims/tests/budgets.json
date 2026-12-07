@@ -3,35 +3,59 @@
   "limits": {
     "hdf5.max_btree2_depth": {
       "input": "ims_latest_dense_links.ims",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "default is 16 levels; a version 2 B-tree deeper than that holds far more records than a test can write, as each of its nodes holds many"
+      }
     },
     "ims.max_channels": {
       "input": "ims_latest_extensible.ims",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "many_channels"
+      }
     },
     "ims.max_color_tables": {
       "input": "ims_latest_table_color.ims",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "large_color_table"
+      }
     },
     "ims.max_datasets": {
       "input": "ims_latest_extensible.ims",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "default is 100000 datasets; within the defaults of 64 levels and 1024 channels an input past it has 2 time points or more and more than 100000 Data datasets, too many to write and read in a test"
+      }
     },
     "ims.max_levels": {
       "input": "ims_latest_extensible.ims",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "many_levels"
+      }
     },
     "ims.max_objects": {
       "input": "ims_latest_extensible.ims",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "many_objects"
+      }
     },
     "ims.max_rounds": {
       "input": "ims_latest_long_names.ims",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "many_rounds"
+      }
     },
     "ims.walk_depth": {
       "input": "ims_2d_deep_chunks.ims",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "deep_groups"
+      }
     }
   }
 }
