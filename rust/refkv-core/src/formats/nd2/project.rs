@@ -426,8 +426,11 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = crate::project::nd2::plan::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::nd2::plan::Plan> {
-        crate::project::nd2::plan::plan(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::nd2::plan::Plan> {
+        crate::project::nd2::plan::plan(description, ir.limits())
+    }
+    fn admit(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::project::nd2::plan::admit(description, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

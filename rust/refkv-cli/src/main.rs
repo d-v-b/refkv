@@ -227,11 +227,15 @@ fn convert(a: &Args) -> Result<serde_json::Value, Fail> {
     } else if refkv_core::host::hub_page(&a.input, &hub) {
         // a Hub tree's web page (spec/zarrify.md §1.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>)
         return Err(Fail::Rejected(format!("{} is a Hub repository's page, not a file: end it in / to zarrify the repository", a.input)));
-    } else if let Some(beside) = run::beside_format(&transport::Transport::open(&a.input, &client)?)? {
-        zarrify_beside(a, &client, beside, scope)?
     } else {
+        // the file's profile, chosen once: one read with the files beside it is read as a store
         let t = transport::Transport::open(&a.input, &client)?;
-        match run::zarrify_file(&a.input, a.url.as_deref(), &t, a.connections, a.byte_cost, a.checksums)? {
+        let choice = run::chosen(&t)?.ok_or_else(|| Fail::Rejected(run::NOT_SUPPORTED.into()))?;
+        let zarrified = match run::beside_format(choice.0) {
+            Some(beside) => run::Zarrified::Beside(beside),
+            None => run::zarrify_file(&a.input, a.url.as_deref(), &t, a.connections, a.byte_cost, a.checksums, choice)?,
+        };
+        match zarrified {
             run::Zarrified::Beside(beside) => zarrify_beside(a, &client, beside, scope)?,
             run::Zarrified::File(fmt, out) => {
                 let summary = out.summary.clone();

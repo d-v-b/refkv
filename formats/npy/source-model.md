@@ -8,7 +8,7 @@ The IR's elements leave nothing out: the preamble and header of every NPY
 array the profile read, every member (a deflated member's preamble, header and data are in
 what its deflate data inflates to, and are elements of that space), the ZIP structures, and
 every byte between or after them. An array is **presented** here when the parser's `arrays` has it
-([spec.md §8.6](spec.md#86-the-description)), which includes one at `refkv_source`.
+([spec.md §8.6](spec.md#86-the-description)), which includes those an output leaves out, such as one at `refkv_source`.
 
 Paths are relative to the IR's root, whose path is `""`
 ([design/IR.md §1](../../design/IR.md#1-elements)). Types are those of

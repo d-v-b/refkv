@@ -4,7 +4,7 @@ the I/O of an input the core parses and projects, with no output made of it unti
 for. The core is sans-IO; the host reads what a run asks for and drives it.
 
 - A file run (`parse_async`): the file read through the read planner (`refkv.host.planner`) and
-  parsed by the Rust parser of its format (`sniffed` gives it by the file's first bytes), kept as a
+  parsed by the Rust parser of its format (`chosen` gives it by the file's bytes), kept as a
   `FileParse`, whose `output_async` is the built-in output (`refkv.ir.output.Output`). A file that
   names siblings (`NamesSiblingsError`) is read again as a store run.
 - A store run (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>;
@@ -50,30 +50,39 @@ from refkv import _core, _json, _sync
 from refkv.errors import Rejected, rejection
 from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport
 from refkv.host.stores import Store
-from refkv.ir import sniff
 from refkv.ir.output import Output, from_rust
 from refkv.policy import Policy
-from refkv.profiles import REGISTRY
 from refkv.uri import path_reference
 
-# the TIFF variants, by name and title: the profiles the TIFF profile's reading chooses (their
-# registry entries' `chosen_by`; spec/zarrify.md §1.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>)
-TIFF_VARIANTS = {e["name"]: e["title"] for e in REGISTRY if e["chosen_by"] == "tiff"}
+Seeds = list[tuple[int, bytes, float]]
 
 
-async def sniffed(transport: Transport) -> str | None:
-    """The IR format of the file `transport` opened, by its first bytes: 552 of them and, only
-    when those give none, 65,600 (`refkv.ir.sniff`)."""
-    async def head(want: int) -> bytes:
-        held = transport.head[1] or b""
-        return held[:want] if len(held) >= want else await asyncio.to_thread(transport.get, 0, want)
-
-    want = min(552, transport.size)
-    fmt = sniff(await head(want))
-    if fmt is None and want < transport.size:
-        fmt = sniff(await head(min(65600, transport.size)))
-    return fmt
+async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
+    """The profile of the file `transport` opened, chosen apart from parsing it (spec/zarrify.md
+    §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>) by the core's
+    chooser (`refkv._core.Chooser`), from the first bytes the transport holds already and what the
+    chooser reads: the rest of the file's first 552 bytes, of its first 65,600 when no detector
+    claims the file, and what the profiles' detectors read, each a request through the
+    transport's `fetch`, as the run's own are. With it, those reads, each (offset, bytes,
+    seconds), which the profile's run is seeded with and counts as its own (`new_run`); None when
+    no profile's detector claims the file."""
+    offset, held, _ = transport.head
+    chooser = _core.Chooser(held if offset == 0 and held else b"", transport.size)
+    seeds: Seeds = []
+    while True:
+        try:
+            ranges, name = chooser.step()
+        except _core.Rejected as e:
+            raise rejection(e) from None
+        if ranges is None:
+            return None if name is None else (name, seeds)
+        for o, n in ranges:
+            parts, dt = await asyncio.to_thread(transport.fetch, [(o, o + n)])
+            if parts is None:  # a transport gives None only for a request of several ranges
+                raise OSError(f"no bytes for the range [{o}, {o + n})")
+            (data,) = parts
+            seeds.append((o, data, dt))
+            chooser.feed(o, data)
 
 
 class NamesSiblingsError(Exception):
@@ -177,10 +186,10 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
                       transport: Transport | None = None, connections: int | None = None,
                       byte_cost: float | None = None, fmt: str | None = None,
                       chunking: _core.Chunking | None = None, described: bool = False,
-                      limits: Mapping[str, int] | None = None) -> FileParse:
+                      limits: Mapping[str, int] | None = None, seeds: Seeds | None = None) -> FileParse:
     """The source read through the read planner and parsed by the Rust parser of its format
-    (`fmt`, else the one its first bytes give; a TIFF variant's file, rejected unless the TIFF
-    parser finds that variant), with no output made of it: a `FileParse`. Raises
+    (`fmt`, whose parser rejects a file that is not its profile's, else the one `chosen` gives),
+    with no output made of it: a `FileParse`. `seeds`: what choosing `fmt` read (`chosen`). Raises
     `NamesSiblingsError` for a file that names siblings. `connections`: requests at a time to a
     remote source (default 8); `byte_cost`: seconds of wall time the planner charges a byte
     fetched (default 0.1 s per MB); `chunking`: how its projection cuts the source (default: the
@@ -188,11 +197,11 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     (`refkv._core.Run.describe`); `limits`: limits of its budget, by name (`refkv._core.Run`)."""
     transport = transport or await asyncio.to_thread(open_transport, location, policy)
     if fmt is None:
-        fmt = await sniffed(transport)
-        if fmt is None:
+        choice = await chosen(transport)
+        if choice is None:
             raise Rejected("not a file of any supported format")
-    named = fmt
-    run = new_run("tiff" if fmt in TIFF_VARIANTS else fmt, transport, connections, byte_cost, chunking, limits)
+        fmt, seeds = choice
+    run = new_run(fmt, transport, connections, byte_cost, chunking, limits, seeds or ())
     run.defer_projection()
     if described:
         run.describe()
@@ -201,11 +210,9 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     except Rejected as e:
         e.reads = reads_of(run, transport)  # what it read before it refused (`Rejected.reads`)
         raise
-    fmt = run.format  # a TIFF the core found to be NDPI is "ndpi"
+    fmt = run.format  # an HDF5 file the core found to be IMS is "ims"
     if run.beside:
         raise NamesSiblingsError(fmt)
-    if named in TIFF_VARIANTS and fmt != named:  # before the projection reads more
-        raise Rejected(f"not {TIFF_VARIANTS[named]}: the TIFF parser read it as {fmt}")
     return FileParse(run, transport, fmt, url or (location if transport.remote else path_reference(location)),
                      url in (None, location), connections)
 

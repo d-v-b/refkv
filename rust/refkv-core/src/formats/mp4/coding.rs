@@ -304,7 +304,9 @@ pub fn codings(description: &Description, rules: &Bound) -> Vec<Result<Coding, S
         .collect()
 }
 
-/// The profile's check that a file has a track to zarrify, of its tracks' `codings` ([`codings`]).
+/// refkv's convention's check (an output's, formats/mp4/spec.md §8.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>) that the profile zarrifies
+/// a track, of its tracks' `codings` ([`codings`]), against the `rules` bound to the caller's limits.
 pub fn check_tracks(description: &Description, codings: &[Result<Coding, String>], rules: &Bound) -> crate::error::Res<()> {
     let listed: Vec<String> = description
         .tracks

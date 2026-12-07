@@ -545,6 +545,24 @@ pub fn translations(env: &Env, loops: &[Loop]) -> (Option<Vec<(f64, f64)>>, bool
     (finite.then_some(out), finite)
 }
 
+/// Checks the schema's `convention_constraints` in order (formats/nd2/spec.md §7.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#72-rejection>), of `env` derived
+/// from a description, with the convention's quantity `finite_translations` added: refkv's
+/// convention refuses what its output cannot hold. Its expressions read each budget at the caller's
+/// value (`rules`, bound to the caller's limits), and a budget's refusal names it.
+pub fn convention_check(env: &Env, rules: &Bound) -> Res<()> {
+    let mut env = env.clone();
+    for (k, _) in nd2()["limits"].as_object().into_iter().flatten() {
+        env.insert(k.clone(), rules.limit_value(k));
+    }
+    for c in nd2()["convention_constraints"].as_array().unwrap() {
+        if !eval_str(c["require"].as_str().unwrap(), &env)?.truthy() {
+            return Err(refusal(c, &env, rules));
+        }
+    }
+    Ok(())
+}
+
 /// The environment of the schema's expressions: its limits, then `members`.
 pub fn env(members: &[(String, V)]) -> Env {
     env_of(members)
@@ -697,8 +715,6 @@ pub fn check_nd2(
         ("max_pixels_end".into(), V::Num(placed.5 as f64)),
     ]);
     env.insert("placed".into(), pl);
-    let (_, finite) = translations(&env, &loops);
-    env.insert("finite_translations".into(), V::Bool(finite));
     for c in s["constraints"].as_array().unwrap() {
         if !eval_str(c["require"].as_str().unwrap(), &env)?.truthy() {
             return Err(refusal(c, &env, rules));
@@ -737,7 +753,8 @@ mod tests {
     #[test]
     fn a_budget_constraint_names_a_budget_and_shows_the_callers_value() {
         let names: Vec<&str> = crate::rules::of("nd2").budgets().map(|b| b.0).collect();
-        let budgets: Vec<&J> = nd2()["constraints"].as_array().unwrap().iter().filter(|c| c.get("kind").is_some()).collect();
+        let constraints = || ["constraints", "convention_constraints"].into_iter().flat_map(|k| nd2()[k].as_array().unwrap());
+        let budgets: Vec<&J> = constraints().filter(|c| c.get("kind").is_some()).collect();
         assert!(!budgets.is_empty());
         for c in budgets {
             assert_eq!(c["kind"], "budget");
@@ -747,7 +764,7 @@ mod tests {
             // the limit in force, the caller's value where it set one
             assert!(c["message"].as_str().unwrap().contains(&format!("{{{key}}}")), "{key}");
         }
-        let components = nd2()["constraints"].as_array().unwrap().iter().find(|c| c["limit"] == "components").unwrap();
+        let components = constraints().find(|c| c["limit"] == "components").unwrap();
         let limits = crate::limits::Limits::new([("nd2.components", 2048)]).unwrap();
         let rules = crate::rules::bound("nd2", &limits);
         let env: Env = [("components".to_string(), rules.limit_value("components"))].into();

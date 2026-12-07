@@ -1,14 +1,14 @@
-// Zarrifying an image file by the profile its first bytes select
+// Zarrifying an image file by the profile the core's chooser gives by its bytes
 // (spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>),
 // or a store by the profile its root keys select (§1.4
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>); the formats are
 // those of docs/zarrify/README.md (the registry, formats/<name>/profile.json). Every one is
-// zarrified by the Rust core (ir/, rust/refkv-core), which may decide the profile itself (its
-// TIFF parser finds NDPI; its Zarr v2 store format finds OME-Zarr 0.4); store.ts holds the store
-// machinery.
+// zarrified by the Rust core (ir/, rust/refkv-core), whose runs may still decide between a
+// container and a refinement with no detector (its Zarr v2 store format finds OME-Zarr 0.4);
+// store.ts holds the store machinery.
 
 import { blockReader, type ByteReader, ImageError } from "./common.ts";
-import { type IrFormat, NamesSiblings, zarrifyIr } from "./ir/run.ts";
+import { type IrFormat, NamesSiblings, rejection, type Seed, zarrifyIr } from "./ir/run.ts";
 import { ir, out, put, rule, RuleError } from "./ir/wasm.ts";
 import { type RangeSource, readerSource } from "./ir/source.ts";
 import { type StoreProfile, zarrifyStoreIr } from "./ir/store.ts";
@@ -119,12 +119,9 @@ async function zarrifyWith(url: string, input: Input, pins: PinOptions): Promise
   // a VSI file is read with its tile files, and a NRRD header with its data file, as a store
   // (ir/vsi.ts): its sources are the files some reference uses, their sizes pinned, not source 0
   // alone
-  // the signatures' bytes and, only when those give no format, the late signatures' (§1.2
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>)
-  const format =
-    (await irFormat(await input.read(0, Math.min(552, input.size)))) ??
-    (input.size > 552 ? await irFormat(await input.read(0, Math.min(65600, input.size))) : undefined);
-  if (format === undefined) throw new ImageError(NOT_SUPPORTED);
+  const choice = await irChoose(input.read, input.size, input.source.head);
+  if (choice === undefined) throw new ImageError(NOT_SUPPORTED);
+  const format = choice.format;
   const asStore = async (beside: BesideFormat): Promise<ImageDesc> => {
     const options = {
       ...(pins.open ? { open: pins.open } : {}),
@@ -143,7 +140,7 @@ async function zarrifyWith(url: string, input: Input, pins: PinOptions): Promise
   if (format in BESIDE && !ON_DEMAND.has(format)) return asStore(format as BesideFormat);
   let desc;
   try {
-    desc = await zarrifyIr(format, url, input.source, { checksums: pins.checksums === true });
+    desc = await zarrifyIr(format, url, input.source, { checksums: pins.checksums === true, seeds: choice.seeds });
   } catch (e) {
     if (e instanceof NamesSiblings && e.format in BESIDE) return asStore(e.format as BesideFormat);
     throw e;
@@ -157,13 +154,47 @@ async function zarrifyWith(url: string, input: Input, pins: PinOptions): Promise
 /**
  * The format of the Rust core a file's first bytes select, if one: its `Format::sniff` (§1.2
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>), which tests each file
- * profile's signature in the registry's `sniff` order (an NDPI is a TIFF here, and the core's run
- * reports it as NDPI).
+ * profile's signature in the registry's `sniff` order, and none of the detectors that read more
+ * (an NDPI is a TIFF here; `irChoose` gives NDPI).
  */
 export async function irFormat(head: Uint8Array): Promise<IrFormat | undefined> {
   const w = await ir();
   const n = Number(w.vz_sniff(put(w, head), head.length));
   return n > 0 ? new TextDecoder().decode(out(w, n)) : undefined;
+}
+
+/**
+ * The profile of a file, chosen apart from parsing it by the Rust core's chooser (§1.2
+ * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>), from the first bytes the
+ * source holds already (`held`, when its offset is 0) and what the chooser reads: the rest of the
+ * file's first 552 bytes, of its first 65,600 when no detector claims the file, and what the
+ * profiles' detectors read, which the profile's run is seeded with. Undefined when no profile's
+ * detector claims the file.
+ */
+export async function irChoose(
+  read: ByteReader,
+  size: number,
+  held?: { offset: number; data: Uint8Array },
+): Promise<{ format: IrFormat; seeds: Seed[] } | undefined> {
+  const w = await ir();
+  const head = held !== undefined && held.offset === 0 ? held.data : new Uint8Array(0);
+  const c = w.vz_choose_new(put(w, head), head.length, BigInt(size));
+  const seeds: Seed[] = [];
+  try {
+    for (;;) {
+      const r = Number(w.vz_choose_step(c));
+      if (r < 0) throw rejection(w, r);
+      const step = JSON.parse(new TextDecoder().decode(out(w, r))) as { read?: [number, number][]; chosen?: IrFormat };
+      if (step.read === undefined) return step.chosen === undefined ? undefined : { format: step.chosen, seeds };
+      for (const [offset, n] of step.read) {
+        const data = await read(offset, n);
+        seeds.push({ offset, data });
+        w.vz_choose_feed(c, BigInt(offset), put(w, data), data.length);
+      }
+    }
+  } finally {
+    w.vz_choose_free(c);
+  }
 }
 
 /**

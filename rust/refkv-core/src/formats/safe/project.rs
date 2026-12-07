@@ -8,8 +8,9 @@
 //! `refkv_source/objects/<k>`. refkv's **plan** ([`plan`]) makes the convention's decisions from
 //! the parser's description of the product (formats/safe/spec.md §8.11
 //! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#811-the-description>): the root's
-//! and each band's source metadata, the objects kept whole, and the counts. The projection checks
-//! only the archive's own limits (reference payloads, output keys).
+//! and each band's source metadata, the objects kept whole, and the counts. It refuses a product
+//! whose band names cannot name its arrays, or whose chunks' empty tiles are too long ([`admit`]);
+//! the projection checks the archive's own limits (reference payloads, output keys).
 
 /// The attributes this convention writes from the product's metadata (`attributes.rs`, beside
 /// the parser's modules).
@@ -22,6 +23,7 @@ use crate::out::{array_json, convention, declare_array, group_doc, payload_size,
 use crate::formats::safe::jp2;
 use self::attributes::{band_metadata, multiscales_cmo, root_metadata, wkt2};
 use crate::project::geo::{proj_cmo, spatial_cmo};
+use crate::rules::{self, flag, num, text};
 use std::collections::HashSet;
 use serde_json::{json, Map, Value as J};
 
@@ -72,6 +74,39 @@ pub struct Plan {
     pub meta: Vec<J>,
     pub objects: Vec<(String, u64)>,
     pub counts: Map<String, J>,
+}
+
+/// Refuses a product refkv's output cannot hold, whose parse the IR describes: a band name that is
+/// not ASCII letters and digits, or that an earlier band file of its resolution has, which cannot
+/// name its array `r<r>m/<band>` (formats/safe/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#4-arrays>); or a band file
+/// whose chunks' empty tiles take more than 4096 bytes in a chunk or more than the band file's size
+/// in all, or reach beyond 2^32 − 1 (§8.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>), checked before any
+/// chunk is made. Its rules are bound to the caller's `limits` (those the parse kept,
+/// `crate::ir::Ir::limits`): a chunk's tail is at most the budget `safe.max_tail`.
+pub fn admit(d: &Description, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+    let rules = rules::bound(PROFILE, limits);
+    let max_tail = rules.limit_u64("max_tail");
+    let mut names: HashSet<(u64, &str)> = HashSet::new();
+    for b in &d.bands {
+        let ascii = !b.name.is_empty() && b.name.bytes().all(|c| c.is_ascii_alphanumeric());
+        let twice = ascii && !names.insert((b.resolution, b.name.as_str()));
+        let short_name: String = b.name.chars().take(40).collect();
+        let short_base: String = b.basename.chars().take(100).collect();
+        rules.check("band_name", &mut rules::env([("name", text(&format!("{short_name:?}"))), ("plain", text(&short_name)),
+            ("basename", text(&format!("{short_base:?}"))), ("ascii", flag(ascii)), ("twice", flag(twice)), ("r", num(b.resolution as f64))]))?;
+    }
+    for b in &d.bands {
+        let cs = &b.codestream;
+        let mut total = 0u64;
+        for t in 0..cs.tiles.len() as u64 {
+            total = total.saturating_add(jp2::tail_length(cs, t, max_tail)?);
+        }
+        let short: String = b.key.chars().take(200).collect();
+        rules.check("tails", &mut rules::env([("key", text(&short)), ("total", num(total as f64)), ("n", num(cs.n as f64))]))?;
+    }
+    Ok(())
 }
 
 /// refkv's plan of the product the description `d` describes.
@@ -237,8 +272,12 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+    fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        admit(description, ir.limits())?;
         Ok(plan(description))
+    }
+    fn admit(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        admit(description, ir.limits())
     }
     fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -252,8 +291,12 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+    fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        admit(description, ir.limits())?;
         Ok(plan(description))
+    }
+    fn admit(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        admit(description, ir.limits())
     }
     fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

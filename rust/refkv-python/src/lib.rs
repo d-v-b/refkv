@@ -629,6 +629,12 @@ impl PyRun {
         self.get()?.planner.seed(offset, data);
         Ok(())
     }
+    /// Bytes the host read for the run before it began (from offset, in `seconds`), such as
+    /// what choosing its profile read: counted as the run's own read (`Rejected`, a budget error,
+    /// past its budget), and held as `seed` holds them.
+    fn seed_read(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> PyResult<()> {
+        self.get()?.planner.seed_read(offset, data, seconds).map_err(refused)
+    }
     #[getter]
     fn multirange(&mut self) -> PyResult<Option<bool>> {
         Ok(self.get()?.planner.multirange)
@@ -638,7 +644,7 @@ impl PyRun {
         self.get()?.planner.multirange = v;
         Ok(())
     }
-    /// The run's format: "tiff" becomes "ndpi" once its parser finds the file is NDPI.
+    /// The run's format: "hdf5" becomes "ims" once its parser finds the file is IMS.
     #[getter]
     fn format(&mut self) -> PyResult<&'static str> {
         Ok(self.get()?.format.name())
@@ -1039,6 +1045,35 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
     refkv_core::run::Format::sniff(head).map(|f| f.name())
 }
 
+/// The choice of a file's profile, apart from parsing it (`refkv_core::run::choose::Chooser`;
+/// spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>):
+/// from the file's first bytes the host holds already (`held`, maybe none) and what the chooser
+/// asks for: the rest of its first 552 bytes, of its first 65,600 when no detector claims the
+/// file, and what the profiles' detectors read. The host loops `step()`, (ranges, None) the
+/// (offset, length) ranges to read and `feed`, (None, name) the chosen profile, and (None, None)
+/// when no profile's detector claims the file.
+#[pyclass(name = "Chooser", module = "refkv._core")]
+pub struct PyChooser(refkv_core::run::choose::Chooser);
+
+#[pymethods]
+impl PyChooser {
+    #[new]
+    fn new(held: Vec<u8>, size: u64) -> Self {
+        PyChooser(refkv_core::run::choose::Chooser::new(held, size))
+    }
+    fn step(&mut self) -> PyResult<(Option<Vec<(u64, u64)>>, Option<&'static str>)> {
+        use refkv_core::run::choose::Choice;
+        Ok(match self.0.step().map_err(refused)? {
+            Choice::Read(r) => (Some(r), None),
+            Choice::Chosen(f) => (None, Some(f.name())),
+            Choice::None => (None, None),
+        })
+    }
+    fn feed(&mut self, offset: u64, data: Vec<u8>) {
+        self.0.feed(offset, data)
+    }
+}
+
 /// The profile registry (formats/<name>/profile.json, as the core holds it): its entries, by
 /// name, as a JSON array.
 #[pyfunction]
@@ -1269,6 +1304,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyChunkMap>()?;
     m.add_class::<PyRun>()?;
     m.add_class::<PyStoreRun>()?;
+    m.add_class::<PyChooser>()?;
     m.add_function(wrap_pyfunction!(plan_spans, m)?)?;
     m.add_function(wrap_pyfunction!(range_crc32c, m)?)?;
     m.add_function(wrap_pyfunction!(object_key, m)?)?;

@@ -279,9 +279,9 @@ The band file's **resolution** is the `r` of the one `Size` ([§2.4](#24-the-til
 `NCOLS` is `W` and whose `NROWS` is `H`; if none or several match, the input
 is rejected. Its **band name** is the basename `b`, with the suffix `_<r>m`
 removed if `b` ends with it, then the part of it after its last `_` (all of
-it if it has no `_`). The band name MUST be one or more ASCII letters and
-digits (`B02`, `B8A`, `TCI`, `AOT`, `WVP`, `SCL`). No two band files with the
-same resolution may have the same band name.
+it if it has no `_`). For an output, which names a band's array by it ([§4](#4-arrays)), the band
+name MUST be one or more ASCII letters and digits (`B02`, `B8A`, `TCI`, `AOT`, `WVP`, `SCL`), and
+no two band files with the same resolution may have the same band name ([§8.5](#85-rejection-and-limits)).
 
 So in a Level-1C product `T32TNS_20240103T101329_B02` is the band `B02` at
 10 m, and in a Level-2A product `T32TNS_20240103T101329_B02_20m` is the band
@@ -1011,7 +1011,7 @@ start.
 The input is rejected when a check of [§1.2](../../spec/zarrify.md#12-input) (zip form) or [§1.4](../../spec/zarrify.md#14-store-inputs)–[§1.6](../../spec/zarrify.md#16-json-documents)
 (directory form), [§8.3](#83-band-files) or [§8.4](#84-the-zip-form) fails, and when the convention gives it no
 layout: wherever it says that the input is rejected, or that something MUST
-hold and it does not. In particular:
+hold and it does not, except the rejections by the output below. In particular:
 
 - a product in the format used before December 2016, which has no
   `MTD_MSIL1C.xml` or `MTD_MSIL2A.xml`, or image files in more than one
@@ -1021,8 +1021,6 @@ hold and it does not. In particular:
   tile-parts out of order, a nonzero image or tile origin, or a component
   that is signed, subsampled or of more than 16 bits;
 - a band file whose size matches no resolution of the tile geocoding;
-- a band file whose chunks would need empty tiles of more than 4096 bytes
-  in one chunk, or more than the band file's size in all ([§8.6](#86-chunks));
 - an XML document that the convention reads whose elements nest more than
   256 deep ([§1.5](../../spec/zarrify.md#15-listing-a-store));
 - in the zip form, an encrypted entry, a band file or other object that is
@@ -1041,6 +1039,14 @@ metadata's bytes (`safe.max_xml`, 2^24) and how deep their elements nest (`safe.
 a deflated XML document's size (`safe.max_deflated`, 2^26 bytes) and the deflated XML documents'
 together (`safe.max_inflated`, 2^27 bytes). The other bounds are not: a component's 16 bits, a
 codestream's 65535 tiles and 32 decomposition levels, and a band file's tails of at most its size.
+
+**Rejected by the output.** These rejections are refkv's convention's, of the description the
+parser returned ([§8.11](#811-the-description)), for an output of refkv's, checked before any chunk
+is made: a band name that is not one or more ASCII letters and digits, or that an earlier band file
+of its resolution has ([§2.5](#25-band-files)); and a band file whose chunks would need empty tiles
+of more than 4096 bytes in one chunk (the budget `safe.max_tail`), or more than the band file's size in all, or whose chunk's
+image area reaches beyond 2^32 − 1 ([§8.6](#86-chunks)). An input that only these reject has an IR
+and a description.
 
 **Limits.** Every reference entry's payload MUST be at most 65519 bytes
 ([§1.2](../../spec/zarrify.md#12-input)). A chunk's payload is about 100 bytes for an interior tile, and
@@ -1088,7 +1094,7 @@ The SIZ segment of piece 1 is the band file's with these fields:
 | `YTOsiz` | `y0` |
 | `Csiz` and the component triples | unchanged |
 
-(`x0 + T` and `y0 + U` MUST be at most 2^32 − 1. `Rsiz` is 0 because a profile's
+(`x0 + T` and `y0 + U` MUST be at most 2^32 − 1, a rule of an output's ([§8.5](#85-rejection-and-limits)). `Rsiz` is 0 because a profile's
 restrictions on the tile size may not hold for the new tiles. The file's own is kept in the
 segment `siz` of the source metadata.)
 
@@ -1097,8 +1103,9 @@ length is computed (first `2 + 14 × (a × b − 1)`, then with each `e_k`),
 and it MUST be at most 4096 bytes (the budget `safe.max_tail`,
 [§8.5](#85-rejection-and-limits)). The tails of all the chunks of a band
 file MUST be at most the band file's size `n` in all, which is checked
-before any chunk of it is made. (So the output's literals and data sources stay
-within the input's size.) With the budget raised past its tail, a chunk of more than 65535 tiles
+before any chunk of it is made. An output checks both ([§8.5](#85-rejection-and-limits)). (So the
+output's literals and data sources stay within the input's size.) With the budget raised past its
+tail, a chunk of more than 65535 tiles
 (`a × b`), whose `Isot` would not fit, is rejected (`a chunk of tile {t} would have {a × b} tiles, more than 65535`),
 and so is an empty tile whose `Psot` would not fit, an `e_k` above 2^32 − 15 (`the empty tile {k}
 of a chunk of tile {t} would have a Psot above 2^32 − 1`).

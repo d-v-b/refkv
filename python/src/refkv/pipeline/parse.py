@@ -2,7 +2,7 @@
 `refkv.zarrify` and `refkv.build.read` both read their inputs (spec/zarrify.md
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md>).
 
-`parse_async` reads a file by its first bytes (or by the file profile it is given), or a store
+`parse_async` reads a file by the profile its bytes choose (or by the file profile it is given), or a store
 (`parse_store_async`) by its root's keys; a file whose profile reads the files beside it is a store
 run over them (`parse_beside_async`). The core's run (`refkv.host.runs`) holds the IR; the built-in
 output is made of it when asked for (`Parse.output_async`). Each is given the call's options as one
@@ -29,7 +29,7 @@ from refkv.host import choose_profile, hub_endpoint, hub_page, object_urls, open
 from refkv.host.beside import VsiFiles, scope_keys
 from refkv.host.inputs import is_store, local_path
 from refkv.host.planner import Transport, limits_arg, open_transport
-from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, sniffed
+from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, chosen
 from refkv.host.runs import parse_async as file_run_async
 from refkv.host.runs import parse_store_async as store_run_async
 from refkv.ir.output import Output
@@ -300,7 +300,7 @@ async def parse_beside_async(fmt: str, location: str, transport: Transport, opti
 
 async def parse_async(location: str, options: Options, *,
                       layouts: Iterable[Image | Dataset] | None = None, written: bool = True) -> Parse:
-    """The parse (`Parse`) of the file at `location`, by its first bytes, or of
+    """The parse (`Parse`) of the file at `location`, by the profile its bytes choose, or of
     the store at `location` (a URL ending in `/`, or a directory, or any location with `store`:
     `parse_store_async`), with `options`; for the file at `location`
     by the file profile `profile`, when given, its first bytes untested (§1.7
@@ -343,17 +343,19 @@ async def parse_async(location: str, options: Options, *,
     # the names, before the file is read when the profile is named (once: `layouts` may be an iterator)
     names = layout_names(layouts, fmt) if fmt is not None else None
     transport = await asyncio.to_thread(open_transport, location, policy, registry)
+    seeds = None
     if fmt is None:
-        fmt = await sniffed(transport)
-        if fmt is None:
+        choice = await chosen(transport)
+        if choice is None:
             raise Rejected(NOT_SUPPORTED)
+        fmt, seeds = choice
         names = layout_names(layouts, fmt)
     if fmt in BESIDE and fmt not in ON_DEMAND:
         return await parse_beside_async(fmt, location, transport, options, within)
     try:
         parsed = await file_run_async(location, url, transport=transport, connections=options.connections,
                                       byte_cost=options.byte_cost, fmt=fmt, chunking=options.chunking,
-                                      described=options.described, limits=options.limits)
+                                      described=options.described, limits=options.limits, seeds=seeds)
     except NamesSiblingsError as e:
         return await parse_beside_async(e.args[0], location, transport, options, within)
 

@@ -399,9 +399,12 @@ The NDPI profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-ndpi-pr
 
 ## 7. NDPI profile
 
-**No signature.** A file's first bytes never choose this profile ([spec/zarrify.md
-§1.2](../../spec/zarrify.md#12-input)): a file the TIFF profile's signature chose is read by it when it passes the
-detection test below.
+**Detector** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
+[formats/ndpi/profile.json](../../formats/ndpi/profile.json), before the TIFF profile's signature): the detection test
+below, which reads the entries of the IFD at `V`. A file named as `ndpi`
+([spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)) is rejected by the header checks of
+[tiff.md §7.1](../tiff/spec.md#71-reading), or, when the test does not match it, with `not an NDPI file: it is
+not a little-endian classic TIFF whose IFD at the u64 at bytes 4 to 11 has tag 65420`.
 
 Hamamatsu NDPI files are little-endian classic TIFFs (magic 42) with a 64-bit
 extension and pyramids stored as single JPEG strips (brightfield) or as JPEG XR
@@ -415,7 +418,8 @@ header. The file is NDPI if it is little-endian with magic 42, `16 ≤ V`,
 `V + 2 ≤` the file's size, and the IFD at `V`, read as below, has tag 65420
 among its first `n` entries (its entry count `n` and the `12 n` bytes of
 entries MUST lie within the file for this test; if they do not, the file is
-not NDPI). Otherwise it is a TIFF ([tiff.md §7](../tiff/spec.md#7-tiff-profile)). This test never rejects.
+not NDPI). Otherwise the detector does not match, and another profile may (the TIFF profile's
+signature, [tiff.md §7](../tiff/spec.md#7-tiff-profile)). The test itself never rejects.
 
 **IFDs.** The main chain starts at `V`. An IFD at `o` is a `u16` entry count
 `n`, `n` entries of 12 bytes as in TIFF, then a `u64` next-IFD offset, then

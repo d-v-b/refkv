@@ -54,7 +54,7 @@ output can change in any release, with no deprecation period.
   options that change what it presents, under that parser's names; an option of one profile
   changes nothing for another's inputs, and each module's docstring says what its options do.
   Each profile's module of the package lists where it keeps refkv's presentation because
-  VirtualiZarr's is a defect, such as `phony_dim_<axis>` names that give one dimension two sizes
+  VirtualiZarr's is a defect, such as a link to nothing, on which VirtualiZarr's parser fails
   (`refkv.formats.hdf5.virtualizarr`).
 
 ```sh

@@ -296,7 +296,8 @@ pub struct Plan {
 }
 
 /// refkv's plan of the file `description` describes, under the caller's `limits` (those the parse
-/// kept, `crate::ir::Ir::limits`); an error, the profile's, when it zarrifies no track.
+/// kept, `crate::ir::Ir::limits`); an error, refkv's convention's (`check_tracks`), when it
+/// zarrifies no track.
 pub fn plan(description: &Description, chunking: &Chunking, limits: &Limits) -> crate::error::Res<Plan> {
     let rules = crate::rules::bound("mp4", limits);
     let codings = codings(description, &rules);

@@ -1,7 +1,7 @@
 {
   "source_model": "safe",
   "version": 1,
-  "about": "The source model of a Sentinel-2 Level-1C or Level-2A product in the SAFE format (formats/safe/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>), in its directory form (a store IR: one object per listed key) or its zip form (a file IR of the .SAFE.zip): the elements a parser emits, and the roles the product metadata, the tile geocoding, a band file's codestream, its tile-parts and a zip entry play, each with the constraints a product must meet to have the SAFE convention's layout. A parser checks this schema while it parses, at the point the profile meets each role; projections read a valid IR and check nothing but the archive's own limits (reference payloads, output keys).",
+  "about": "The source model of a Sentinel-2 Level-1C or Level-2A product in the SAFE format (formats/safe/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>), in its directory form (a store IR: one object per listed key) or its zip form (a file IR of the .SAFE.zip): the elements a parser emits, and the roles the product metadata, the tile geocoding, a band file's codestream, its tile-parts and a zip entry play, each with the constraints a product must meet to have the SAFE convention's layout. A parser checks this schema while it parses, at the point the profile meets each role, except the roles band_name and tails, which refkv's convention checks of the description, for an output of refkv's (rust/refkv-core/src/formats/safe/project.rs); its projection also checks the archive's own limits (reference payloads, output keys).",
   "limits": {
     "max_xml": 16777216,
     "max_rest": 65536,
@@ -402,18 +402,12 @@
       ]
     },
     "band": {
-      "about": "a band file's resolution and band name (formats/safe/spec.md §2.5 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>)",
+      "about": "a band file's resolution (formats/safe/spec.md §2.5 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>)",
       "given": {
         "key": "",
         "w": "",
         "h": "",
-        "matches": "the Sizes of its image size",
-        "name": "",
-        "basename": "",
-        "ascii": "the name is ASCII letters and digits",
-        "twice": "an earlier band file of its resolution has its name",
-        "r": "",
-        "plain": "the name, as it is"
+        "matches": "the Sizes of its image size"
       },
       "constraints": [
         {
@@ -423,7 +417,20 @@
         {
           "require": "matches <= 1",
           "message": "the band file {key} ({w} × {h}) matches several resolution of the tile geocoding"
-        },
+        }
+      ]
+    },
+    "band_name": {
+      "about": "a band file's band name, which refkv's convention checks, for an output of refkv's (rust/refkv-core/src/formats/safe/project.rs; formats/safe/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#4-arrays>)",
+      "given": {
+        "name": "",
+        "basename": "",
+        "ascii": "the name is ASCII letters and digits",
+        "twice": "an earlier band file of its resolution has its name",
+        "r": "",
+        "plain": "the name, as it is"
+      },
+      "constraints": [
         {
           "require": "ascii",
           "message": "the band name {name} of {basename} is not ASCII letters and digits"
@@ -435,6 +442,7 @@
       ]
     },
     "tails": {
+      "about": "a band file's chunks' empty tiles, which refkv's convention checks, for an output of refkv's (rust/refkv-core/src/formats/safe/project.rs; formats/safe/spec.md §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>)",
       "given": {
         "key": "",
         "total": "the empty tiles of all its chunks",

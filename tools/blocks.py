@@ -103,7 +103,7 @@ def spec_list(entries: list[dict], link: Link) -> str:
 
 
 def sniff_table(entries: list[dict], link: Link) -> str:
-    """The file profiles with a signature, and its precedence."""
+    """The file profiles with a signature or a detector, and its precedence."""
     rows = ["| profile | `sniff` |", "|---|---|"]
     rows += [f"| {e['title']} ({profile_link(e, link)}) | {e['sniff']} |" for e in entries if e["sniff"] is not None]
     return "\n".join(rows)

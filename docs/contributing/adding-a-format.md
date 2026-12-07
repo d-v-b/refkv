@@ -201,11 +201,20 @@ the profile".
 - A test on the first `min(552, size)` bytes, with a precedence (`sniff`)
   among the file profiles. A late signature, on `min(65600, size)` bytes, is
   tested only when no other matches, as for an HDF5 file after a user block.
+- Or a detector (`File::probe`), when the test must read past those bytes, as
+  NDPI's reads the IFD its header names. A detector is cheap, a few rounds of
+  reads, each named by the bytes before it, and never rejects. It runs before
+  any parser (`src/run/choose.rs`), and its "yes" is final: a file the profile's
+  parser then rejects is not tried as another profile. A profile whose files are
+  also another's precedes it, and may name it with `chosen_by` (NDPI and QPTIFF
+  name TIFF), whose parser then reads it only in a run that names it.
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
-  it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
+  it, as HDF5 chooses IMS and H5J. A store profile that no root keys choose names
   one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs)).
-  The profile is then a refinement of that profile's container: the container's module
-  defines in `refine.rs` the hooks it asks each refinement, by the trait `Refine`, and
+  The profile is then a refinement of that profile's container, as a detector's profile
+  that names a `chosen_by` is: the container's module
+  defines in `refine.rs` the hooks it asks a refinement, by the trait `Refine` (HDF5 asks each
+  refinement; TIFF asks only the one a run names), and
   the refinement's module implements it as its `Refinement`. The core's build script lists each
   container's refinements from the registry, so the container's module imports none of
   them, and the build fails for a container without a `refine.rs`. Where a refinement adds to

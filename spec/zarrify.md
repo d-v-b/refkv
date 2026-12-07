@@ -191,22 +191,29 @@ FITS ([fits.md §9.4](../formats/fits/spec.md#94-chunks)), NRRD
 and NumPy ([npy.md §8](../formats/npy/spec.md#8-numpy-profile)) profiles do for a zero data source;
 for a profile that defines none, the table is source 0 alone.
 
-**Choosing the profile.** The file's first bytes decide. `H` is the file's first
-`min(552, size)` bytes; a test that needs a byte beyond `H` does not match. Each file profile's
-document states its **signature**, a test on `H`, and its registry entry
-(`formats/<name>/profile.json`) the signature's precedence, `sniff`. The signatures are
-tested in ascending precedence, those of equal precedence in order of the profiles' names,
-and the first that matches chooses the profile. When none matches, the same is done with the
-late signatures of those documents that state one, tests on `L`, the file's first
-`min(65600, size)` bytes. A host that reads no further than a signature needs reads `H` first, and
+**Choosing the profile.** The file's profile is chosen before it is read, and apart from that
+reading: a profile its signature or detector chooses reads the file alone, rejects a file it does
+not accept, and does not hand it to another profile but for one that neither chooses (`chosen_by`,
+below). `H` is the file's first `min(552, size)` bytes. Each file profile's
+document states its **signature**, a test on `H` (a test that needs a byte beyond `H` does not
+match), or its **detector**, a test of the file that may read ranges past `H`, each named by the
+bytes read before it; and its registry entry (`formats/<name>/profile.json`) their precedence,
+`sniff`. The signatures and detectors are tested in ascending precedence, those of equal
+precedence in order of the profiles' names, and the first that matches chooses the profile: a
+profile whose files are also another's precedes it (NDPI's and QPTIFF's detectors precede TIFF's
+signature). A detector that needs more than 16 rounds of reads in all is not cheap: the file is
+rejected, and may be read by naming its profile ([§1.7](#17-named-inputs-and-layouts)). When none
+matches, the same is done with the late signatures of those documents that state one, tests on
+`L`, the file's first `min(65600, size)` bytes. A host that reads no further than a signature needs reads `H` first, and
 `L` only then. A file that no signature matches, and whose first bytes are a gzip member's
 (`1F 8B 08`), is tested again, by the signatures of the profiles whose documents say they read a
 file gzipped whole: `H` is then what those bytes inflate to, at most its first 552 bytes, in the
-same order. Any other file that no signature matches is rejected.
-A file profile whose `sniff` is null has no signature: the reading of another profile, its registry
-entry's `chosen_by`, chooses it (the TIFF profile's chooses NDPI and QPTIFF, the HDF5 profile's
-IMS and H5J). A store profile is chosen the same way when no root keys choose it: the Zarr v2
-profile's run chooses OME-Zarr ([§1.4](#14-store-inputs)). The precedences, rendered from the registry, by
+same order. Any other file that no signature or detector matches is rejected.
+A file profile whose `sniff` is null has neither: the reading of another profile, its registry
+entry's `chosen_by`, chooses it (the HDF5 profile's chooses IMS and H5J). A profile with a
+detector may name a `chosen_by` too, the profile whose reading it refines (TIFF's, for NDPI and
+QPTIFF), which then does not choose it. A store profile is chosen the same way when no root keys
+choose it: the Zarr v2 profile's run chooses OME-Zarr ([§1.4](#14-store-inputs)). The precedences, rendered from the registry, by
 profile name:
 
 <!-- profiles:sniff-table -->
@@ -705,11 +712,11 @@ holds, or a plugin layout in their place. None changes what a profile accepts; t
 not change what it writes for a layout.
 
 - **A named profile.** The input is read by the named profile without the test that would
-  otherwise choose one: a file's signature ([§1.2](#12-input)) or a store's root keys
+  otherwise choose one: a file's signature or detector ([§1.2](#12-input)) or a store's root keys
   ([§1.4](#14-store-inputs)). An input that is not the profile's format is rejected by the
-  profile's own rules. A file named as a TIFF variant's (`ndpi`, `qptiff`) is read by the
-  TIFF profile, which finds the variant, and is rejected unless it finds that one; a file
-  named as `tiff` is the variant it finds. A store named as `ome-zarr` is read as Zarr v2
+  profile's own rules. A file named as a TIFF variant's (`ndpi`, `qptiff`) is rejected unless
+  the variant's detector matches it; a file named as `tiff` is read as TIFF, whichever variant's
+  detector would match it. A store named as `ome-zarr` is read as Zarr v2
   and is rejected unless that profile finds OME-NGFF 0.4 metadata at its root; a store
   named as `zarr2` is OME-Zarr's when it holds that metadata. A named store input's URL
   need not end in `/`: the zarrifier appends one when it does not.

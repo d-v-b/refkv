@@ -130,6 +130,9 @@ pub struct Planner {
     /// the fastest request so far (it bounds the latency)
     fastest: f64,
     ahead: (u64, Vec<u8>),
+    /// the bytes the host seeded past its first seed (`seed`), served as `ahead` is, until a
+    /// batch that is neither a walk nor a small source's fill asks for a range none holds
+    seeded: Vec<(u64, Vec<u8>)>,
     window: u64,
     last_end: Option<u64>,
     /// the requests and the bytes the run may read (the limits `requests` and `bytes_read`)
@@ -182,6 +185,7 @@ impl Planner {
             rates: Vec::new(),
             fastest: f64::INFINITY,
             ahead: (0, Vec::new()),
+            seeded: Vec::new(),
             window: 1 << 16,
             last_end: None,
             reads_limit: (1 << 20) + size / 64,
@@ -200,10 +204,28 @@ impl Planner {
         }
     }
 
-    /// Bytes the host already holds (such as those of the request that opened the
-    /// source): ranges inside them are served without a request.
+    /// Bytes the host already holds (such as those of the request that opened the source, or,
+    /// through `seed_read`, what choosing the file's profile read): ranges inside any of them are
+    /// served without a request, until a batch that is neither a walk nor a small source's fill
+    /// asks for a range none holds (a walk replaces only the first seed).
     pub fn seed(&mut self, offset: u64, data: Vec<u8>) {
-        self.ahead = (offset, data);
+        if self.ahead.1.is_empty() {
+            self.ahead = (offset, data);
+        } else {
+            self.seeded.push((offset, data));
+        }
+    }
+
+    /// Bytes the host read for the run before it began (what choosing the file's profile read):
+    /// a request of `seconds`, counted with its bytes as the planner's own requests are, toward
+    /// its counts and its budget (a budget error past it), observed for the cost model, and held
+    /// as `seed` holds bytes. The bytes that opened the source are not such a read: the transport
+    /// holds them for every run over it (`seed`).
+    pub fn seed_read(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> Res<()> {
+        self.charge(data.len() as u64)?;
+        self.observe(data.len() as u64, seconds);
+        self.seed(offset, data);
+        Ok(())
     }
 
     /// Whether the model has the server's latency and rate.
@@ -327,6 +349,10 @@ impl Planner {
                 let b = self.ahead.1[(o - a0) as usize..(o - a0 + n) as usize].to_vec();
                 self.out.insert((o, n), b);
                 self.stats.served_ahead += 1;
+            } else if let Some((s0, s)) = self.seeded.iter().find(|(s0, s)| *s0 <= o && o + n <= s0 + s.len() as u64) {
+                let b = s[(o - s0) as usize..(o - s0 + n) as usize].to_vec();
+                self.out.insert((o, n), b);
+                self.stats.served_ahead += 1;
             } else {
                 self.todo.push((o, n));
             }
@@ -358,6 +384,7 @@ impl Planner {
         }
         if !self.todo.is_empty() {
             self.ahead = (0, Vec::new());
+            self.seeded.clear();
             self.window = 1 << 16;
         }
         self.stage = Stage::Probe;

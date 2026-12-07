@@ -7,12 +7,12 @@
 
 use serde::Serialize;
 
-/// The description: each resolution level, the Data datasets' datatype, the time points and
+/// The description: each resolution level, the first Data dataset's datatype, the time points and
 /// channels, the metadata groups' attributes, each Data dataset, and the objects walked.
 #[derive(Clone, Debug, Serialize)]
 pub struct Description {
     pub levels: Vec<Level>,
-    /// the Data datasets' datatype; None when there is none
+    /// the first Data dataset's datatype; None when there is none
     pub datatype: Option<Datatype>,
     pub times: u64,
     pub channels: u64,
@@ -25,7 +25,7 @@ pub struct Description {
 /// in the HDF5 parser's.
 impl crate::parsed::Description for Description {}
 
-/// A resolution level's image size (z, y, x), chunk shape and filters.
+/// A resolution level's image size (z, y, x), chunk shape and filters: its first dataset's.
 #[derive(Clone, Debug, Serialize)]
 pub struct Level {
     pub image_size: [u64; 3],
@@ -33,13 +33,15 @@ pub struct Level {
     pub filters: Vec<u64>,
 }
 
-/// A Data dataset's datatype: its class, size, sign and byte order.
+/// A Data dataset's datatype: its class, size, sign (of a fixed-point datatype; else false) and
+/// byte order (of a fixed- or floating-point datatype; else None, as other classes' bit fields
+/// mean other things).
 #[derive(Clone, Debug, Serialize)]
 pub struct Datatype {
     pub class: u8,
     pub size: u64,
     pub signed: bool,
-    pub byte_order: &'static str,
+    pub byte_order: Option<&'static str>,
 }
 
 /// The metadata groups' attributes the plan reads, as text, or as the numbers they write.
@@ -80,7 +82,10 @@ pub struct TimePoints {
 }
 
 /// A Data dataset: its level, time point and channel, the struct of its chunks (None when it has
-/// none allocated), its chunk grid, and its object's struct.
+/// none allocated), its chunk grid, its object's struct, its datatype, and its image size (z, y,
+/// x), chunk shape and filters, and how many of its allocated chunks have a filter mask that is not
+/// 0. A level's (`Level`) are its first dataset's, and the description's datatype the first
+/// dataset's.
 #[derive(Clone, Debug, Serialize)]
 pub struct Data {
     pub level: usize,
@@ -89,4 +94,9 @@ pub struct Data {
     pub chunks: Option<u32>,
     pub grid: [u64; 3],
     pub object: Option<u32>,
+    pub datatype: Datatype,
+    pub image_size: [u64; 3],
+    pub chunk: [u64; 3],
+    pub filters: Vec<u64>,
+    pub masked: u64,
 }

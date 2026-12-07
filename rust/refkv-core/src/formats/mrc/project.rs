@@ -19,6 +19,7 @@ use crate::formats::mrc::{data_type, header};
 use crate::infra::record::Header;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, GZIP_LEVEL};
 use crate::project::refs::Refs;
+use crate::rules::{self, num};
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of a chunk of the image (formats/mrc/spec.md §4.1
@@ -58,8 +59,26 @@ pub struct Plan {
     pub chunks: Vec<(Vec<u64>, Chunk)>,
 }
 
-/// refkv's plan of the file the description describes.
+/// refkv's check that it can write the file (formats/mrc/spec.md §8.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>): a gzipped file
+/// is one chunk, which a packed mode's rows cannot be when each starts on a byte and `nx` values
+/// are not whole bytes (the role `gzip_packed`).
+fn admit(ir: &Ir, description: &Description) -> crate::error::Res<()> {
+    if description.gzip.is_none() {
+        return Ok(());
+    }
+    let (raw, _) = parts(ir, description)?;
+    let h = header(raw);
+    let rules = crate::rules::of("mrc").without_budgets();
+    match rules.table("modes")[h.get("mode").i().to_string()]["bits"].as_u64() {
+        Some(k) => rules.check("gzip_packed", rules::env([("nx", num(h.get("nx").i() as f64)), ("bits", num(k as f64))])),
+        None => Ok(()),
+    }
+}
+
+/// refkv's plan of the file the description describes, of a file it admits (`admit`).
 pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    admit(ir, description)?;
     let (raw, data) = parts(ir, description)?;
     cut(&header(&raw), (ir.start[data as usize], ir.len[data as usize]), description.gzip.is_some(), chunking)
 }
@@ -301,6 +320,9 @@ impl crate::layouts::Convention for Convention {
     type Plan = Plan;
     fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
         plan(ir, description, chunking)
+    }
+    fn admit(&self, ir: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
+        admit(ir, description)
     }
     /// The image; the dataset beside it is a layout of its own (`crate::layouts::mrc_dataset`).
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {

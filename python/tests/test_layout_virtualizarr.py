@@ -13,7 +13,6 @@ import importlib.util
 import json
 import math
 import os
-import re
 import subprocess
 import sys
 import zipfile
@@ -57,7 +56,6 @@ from virtualizarr.parsers.fits import _attributes, _hdu_names
 
 imagecodecs.numcodecs.register_codecs(verbose=False)  # VirtualiZarr's lzf arrays
 NAME = "refkv.experimental-virtualizarr"
-PHONY = re.compile(r"phony_dim_[0-9]+")
 ALLOWED = frozenset({"json"})  # the check codes the module's docstring names
 
 Json = dict[str, Any]
@@ -422,17 +420,13 @@ def _identity_transpose(codec: Json) -> bool:
     return codec.get("name") == "transpose" and isinstance(order, list) and order == list(range(len(order)))
 
 
-def _kept(doc: Json, profile: str, names: list[str] | None = None) -> Json:
+def _kept(doc: Json, profile: str) -> Json:
     """A document with the differences the layout keeps made alike: the zlib or gzip level, a Zarr
     store's chunk key encoding, a transpose that keeps the order (ZarrParser's of a 1-D Fortran-order
-    array), an empty storage_transformers, and, given the dimension `names` of refkv's own output,
-    those of the axes VirtualiZarr names `phony_dim_<axis>`, which netCDF-4 names."""
+    array), and an empty storage_transformers."""
     doc = dict(doc)
     if doc.get("storage_transformers") == []:
         del doc["storage_transformers"]
-    if names is not None and doc.get("dimension_names") is not None:
-        doc["dimension_names"] = [names[i] if PHONY.fullmatch(str(n)) else n
-                                  for i, n in enumerate(doc["dimension_names"])]
     if "codecs" in doc:
         doc["codecs"] = [{**c, "configuration": {}} if c.get("name") in ("numcodecs.zlib", "gzip") else c
                          for c in doc["codecs"] if not _identity_transpose(c)]
@@ -480,8 +474,7 @@ def test_the_layout_presents_a_file_as_virtualizarr_s_parser_does(tmp_path, name
         assert sorted(ours) == sorted(theirs)
         for key, doc in ours.items():
             node = key.removesuffix("zarr.json").rstrip("/")
-            names = pr.document(key).get("dimension_names") if profile == "hdf5" and key in pr else None
-            mine, expected = _kept(doc, profile), _kept(theirs[key], profile, names)
+            mine, expected = _kept(doc, profile), _kept(theirs[key], profile)
             if nonfinite == "text":
                 expected = cast("Json", _text(expected))
             if doc.get("data_type") == "string" or node in regridded:

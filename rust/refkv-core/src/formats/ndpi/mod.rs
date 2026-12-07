@@ -16,7 +16,7 @@
 use crate::array::{Chain, Grid as UnitGrid, Row};
 use crate::formats::tiff::refine::{self, Claim, Described, HighWords, Ifds, Kept};
 use crate::formats::tiff::stored::Image as StoredImage;
-use crate::formats::tiff::Tiff;
+use crate::formats::tiff::{Refine as _, Tiff};
 use crate::infra::fed::Word;
 use crate::ir::Ir;
 use crate::parsed::Refined;
@@ -286,15 +286,23 @@ pub fn tag_values(ir: &Ir, value: u32, typ: u16, high: Option<u32>) -> Vec<u64> 
     v
 }
 
-/// The NDPI profile's file run: a TIFF the TIFF parser found to be NDPI (formats/ndpi/spec.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), so hosts
-/// never test for NDPI themselves. Its files are not sniffed: they are TIFFs.
+/// The NDPI profile's file run (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): its
+/// detector, which the chooser asks before TIFF's (the registry's `sniff` order), is the NDPI
+/// test, and its parser the TIFF parser fixed to NDPI, which rejects a file the test does not
+/// claim.
 pub struct Profile;
 
 impl crate::formats::File for Profile {
     type Description = crate::formats::tiff::description::Description;
+    /// The NDPI test ([`Refinement::claims_header`]) over the file's first 16 bytes and what the
+    /// chooser read.
+    fn probe(&self, p: &crate::formats::Probe<'_>) -> Claim {
+        let head = &p.head[..p.head.len().min(16)];
+        Refinement.claims_header(&refine::Header { head, size: p.size, fed: p.fed })
+    }
     fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
-        crate::parse::FileParser::of::<crate::formats::tiff::Tiff>(size)
+        crate::parse::FileParser::of::<crate::formats::tiff::refine::Named<Refinement>>(size)
     }
 }
 
@@ -527,6 +535,10 @@ static HIGH_WORDS: HighWords = HighWords { tile_tables: [65324, 65325], stored: 
 /// The NDPI refinement of TIFF (its registry `chosen_by` is `tiff`): a little-endian magic-42
 /// TIFF whose IFD at the u64 at bytes 4–11 has tag 65420, read in the layout with high words.
 pub struct Refinement;
+
+impl crate::formats::tiff::refine::Name for Refinement {
+    const NAME: &'static str = "ndpi";
+}
 
 impl crate::formats::tiff::Refine for Refinement {
     /// The NDPI test (§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>):

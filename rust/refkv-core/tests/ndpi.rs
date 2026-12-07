@@ -58,7 +58,7 @@ fn every_accepted_fixtures_planes_name_their_descriptions() {
 #[test]
 fn a_stream_header_is_read_within_its_fixed_bytes_and_a_lower_budget_refuses() {
     let data = std::fs::read(common::fixture("ndpi/ndpi_jpegxr_cy5.ndpi")).unwrap();
-    let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Tiff, &data, set);
+    let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::from_name("ndpi").unwrap(), &data, set);
     let default = read(&[]).unwrap();
     for most in [1 << 16, 1 << 20, 1 << 62] {
         let raised = read(&[("ndpi.max_stream_read", most)]).unwrap();
@@ -70,4 +70,14 @@ fn a_stream_header_is_read_within_its_fixed_bytes_and_a_lower_budget_refuses() {
         e.to_string(),
         "budget: an NDPI level's JPEG XR stream's container header continues past the 8 bytes read for it (limit \"ndpi.max_stream_read\")"
     );
+}
+
+/// A run that names NDPI rejects a file the NDPI test does not claim (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), such as a
+/// TIFF, rather than reading it as TIFF's.
+#[test]
+fn a_run_named_ndpi_rejects_a_tiff() {
+    let data = std::fs::read(common::fixture("tiff/jpeg_gray.tif")).unwrap();
+    let e = refkv_core::run::run_bytes(refkv_core::run::Format::from_name("ndpi").unwrap(), &data).err().unwrap();
+    assert!(e.to_string().starts_with("not an NDPI file"), "{e}");
 }

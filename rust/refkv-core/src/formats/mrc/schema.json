@@ -1,7 +1,7 @@
 {
   "source_model": "mrc",
   "version": 1,
-  "about": "The source model of an MRC2014 file (formats/mrc/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mrc/source-model.md>): the elements a parser emits, the table of modes, and the roles the file, its byte order, its dimensions, its mode, its extended header, a volume stack and its data play, each with the constraints a file must meet to have the MRC convention's layout (formats/mrc/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#81-header>). The parser checks them in this order; projections read a valid IR and check nothing.",
+  "about": "The source model of an MRC2014 file (formats/mrc/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mrc/source-model.md>): the elements a parser emits, the table of modes, and the roles the file, its byte order, its dimensions, its mode, its extended header, a volume stack and its data play, each with the constraints a file must meet to have the MRC convention's layout (formats/mrc/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#81-header>). The parser checks them in this order, except the role gzip_packed, which refkv's convention checks of the description, for an output of refkv's (rust/refkv-core/src/formats/mrc/project.rs).",
   "limits": {
     "max_safe": 9007199254740991,
     "header": 1024
@@ -78,6 +78,7 @@
       ]
     },
     "gzip_packed": {
+      "about": "refkv's convention's, not the parser's: a gzipped file is one chunk of its output",
       "given": {"nx": "nx, of a gzipped file of a packed mode", "bits": "the mode's bits per value"},
       "constraints": [
         {"require": "int(nx * bits / 8)", "message": "a gzipped file of {bits}-bit values and odd nx = {nx}, whose rows each start on a byte, which one chunk cannot decode"}

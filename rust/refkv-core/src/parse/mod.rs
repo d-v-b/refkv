@@ -35,8 +35,8 @@ pub trait Parser {
     fn describe_in_full(&mut self) {}
     /// The profile of the format's family the parser chose the file to be, once it is done: the
     /// container's own, or a refinement of it (a profile whose registry `chosen_by` is the
-    /// container), from its table (`crate::formats::refinements`; a TIFF is TIFF's, NDPI's or
-    /// QPTIFF's). The run becomes a run of it. None for a parser that chooses none, whose run
+    /// container), from its table (`crate::formats::refinements`; an HDF5 file is HDF5's, IMS's or
+    /// H5J's). The run becomes a run of it. None for a parser that chooses none, whose run
     /// keeps its format.
     fn chosen(&self) -> Option<&'static str> {
         None
