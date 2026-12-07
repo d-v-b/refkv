@@ -275,10 +275,11 @@ def test_a_gzipped_files_chain_is_read_within_its_budget(tmp_path):
     with pytest.raises(BudgetExceeded) as e:
         zarrify(str(path))
     assert e.value.limit == "nifti.gzip_chain"
-    with read(path, limits={"nifti.gzip_chain": 1 << 21}) as parsed:
-        extensions = parsed.description["gzip"]["extensions"]
-    assert [x["esize"] for x in extensions] == [1 << 19] * 3 + [16]
-    assert extensions[-1]["data"] == "the end"
+    for most in (1 << 21, 2**64 - 1):
+        with read(path, limits={"nifti.gzip_chain": most}) as parsed:
+            extensions = parsed.description["gzip"]["extensions"]
+        assert [x["esize"] for x in extensions] == [1 << 19] * 3 + [16], most
+        assert extensions[-1]["data"] == "the end", most
     exact = tmp_path / "e.nii.gz"
     exact.write_bytes(gzip.compress(nifti1(big * 2, 352 + 2 * len(big) + 64), mtime=0))
     with read(exact) as parsed:

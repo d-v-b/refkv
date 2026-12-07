@@ -429,7 +429,7 @@ fn stream_wanted(got: &[u8], most: u64) -> Res<u64> {
     }
     let end = end.saturating_sub(start);
     let need = if more { end + 8 } else { end };
-    let chain = if need <= held { need } else { need.max(held.saturating_mul(2)).max(CHAIN_BLOCK).min(most + 8) };
+    let chain = if need <= held { need } else { need.max(held.saturating_mul(2)).max(CHAIN_BLOCK).min(most.saturating_add(8)) };
     Ok((start + chain).min(vox).max(HEAD))
 }
 
