@@ -176,6 +176,10 @@ A dataset's document MUST have these members, or the input is rejected:
 | `compression`, or else `compressionType` (below) | the compression: an object whose member `type` is a string |
 | `compressionType`, if there is no member `compression` | the compression: a string `t`, which is read as the object `{"type": t}` (N5 before version 1.0.0) |
 
+The parser holds a dataset whatever its number of dimensions: the bound `n ≤ 32` is the
+projection's, of the arrays it presents (the source model's `max_dimensions`), and it rejects the
+input with the same message at a dataset of more.
+
 | `dataType` | Zarr `data_type` | bytes per element `b` |
 |---|---|---|
 | `uint8`, `int8` | `uint8`, `int8` | 1 |

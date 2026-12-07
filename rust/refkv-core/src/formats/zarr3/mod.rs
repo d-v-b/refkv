@@ -127,7 +127,7 @@ fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::R
 /// store, which the projection then rejects. A store past a budget the walk holds it to is refused,
 /// naming it.
 fn held(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, rules: &Bound) -> Res<BTreeMap<String, Vec<(String, u64, u64)>>> {
-    match nodes::walk(cands, docs, rules, &json::Within::of(rules.limits()), |_, _, _| {}) {
+    match nodes::walk(cands, docs, rules, &json::Within::of(rules.limits()), false, |_, _, _| {}) {
         Ok(w) => Ok(w.held),
         Err(e) if e.limit().is_some() => Err(e),
         Err(_) => Ok(BTreeMap::new()),

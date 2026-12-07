@@ -94,7 +94,7 @@
       "given": {
         "path": "",
         "shape": "",
-        "shape_ok": "shape is an array of at most 32 integers from 0 to 2^53 - 1",
+        "shape_ok": "shape is an array of integers from 0 to 2^53 - 1: at most max_dims of them where the projection presents the array (the parser's walk holds an array of any number)",
         "n": "the length of shape",
         "grid": "chunk_grid's name",
         "grid_ok": "chunk_grid's configuration is that grid's for n dimensions",

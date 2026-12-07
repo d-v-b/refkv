@@ -122,6 +122,20 @@ def test_an_array_of_more_than_32_axes_is_a_stored_array(tmp_path):
     assert any(k.startswith("narrow/") for k in {**both.refs, **both.bytes_entries})
 
 
+def test_a_root_array_of_more_than_32_axes_is_held_and_not_presented(tmp_path):
+    """The parser holds the root's document whatever its axes, and only the projection, from the
+    source model's `max_dims`, refuses an array of more than 32 at the root (formats/zarr3/spec.md
+    §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>)."""
+    doc = {"zarr_format": 3, "node_type": "array", "shape": [1] * 33, "data_type": "uint8",
+           "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [1] * 33}},
+           "chunk_key_encoding": {"name": "default"}, "fill_value": 0, "codecs": [{"name": "bytes"}]}
+    (tmp_path / "zarr.json").write_text(json.dumps(doc))
+    with read(tmp_path) as parsed:
+        assert mapping(parsed.description)["documents"] == ["zarr.json"]
+    with pytest.raises(refkv.zarrify.Rejected, match=r"/: shape \[1, 1, .*\] is not up to 32 sizes"):
+        zarrify(str(tmp_path))
+
+
 def test_a_document_past_the_default_depth_refuses_and_raised_is_presented(tmp_path):
     """A group below the root whose `zarr.json` nests past `json_depth`'s default is `BudgetExceeded`
     naming it, not a node left out, and with the limit raised it is presented with its attributes."""

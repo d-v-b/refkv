@@ -1,7 +1,7 @@
 {
   "source_model": "n5",
   "version": 1,
-  "about": "The source model of an N5 container (formats/n5/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#8-n5-profile>): the elements a parser emits in a store IR (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), the tables of data types, compressions and units, and the roles a candidate's document and a dataset's document play, each with the constraints a container must meet to have the N5 convention's layout. The parser checks this schema as it reads each document; the projection reads a valid IR and checks nothing but the keys of its output.",
+  "about": "The source model of an N5 container (formats/n5/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#8-n5-profile>): the elements a parser emits in a store IR (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), the tables of data types, compressions and units, and the roles a candidate's document and a dataset's document play, each with the constraints a container must meet to have the N5 convention's layout. The parser checks this schema as it reads each document but the role presented; the projection reads a valid IR and checks nothing but that role, the axes of each array it presents, and the keys of its output.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_dimensions": 32,
@@ -70,7 +70,7 @@
       "given": {"path": "", "dimensions": "", "blockSize": "", "dataType": "", "members": "", "compressionType": "", "c": "", "c_members": ""},
       "derive": {"n": "len(dimensions)", "type": "c.type"},
       "constraints": [
-        {"require": "kind(dimensions) == 'list' && n >= 1 && n <= max_dimensions && ints(dimensions, 0, max_safe)", "message": "{path}: dimensions {dimensions} is not 1 to 32 sizes"},
+        {"require": "kind(dimensions) == 'list' && n >= 1 && ints(dimensions, 0, max_safe)", "message": "{path}: dimensions {dimensions} is not 1 to 32 sizes"},
         {"require": "kind(blockSize) == 'list' && len(blockSize) == n && ints(blockSize, 1, max_block)", "message": "{path}: blockSize {blockSize} is not {n} block sizes"},
         {"require": "kind(dataType) == 'string' && in(dataType, data_type_names)", "message": "{path}: dataType {dataType} is not supported"},
         {"require": "!in('compression', members) || (kind(c) == 'object' && kind(type) == 'string')", "message": "{path}: compression is not an object with a string type"},
@@ -83,6 +83,14 @@
         {"require": "type != 'blosc' || (kind(c.shuffle) == 'number' && int(c.shuffle, 0, 2))", "message": "blosc shuffle {c.shuffle} is not supported"},
         {"require": "type != 'blosc' || !in('blocksize', c_members) || (kind(c.blocksize) == 'number' && int(c.blocksize, 0, max_block))", "message": "blosc blocksize {c.blocksize} is not supported"},
         {"require": "in(type, compressions)", "message": "N5 compression {type} is not supported"}
+      ]
+    },
+    "presented": {
+      "about": "a dataset the projection presents as an array (formats/n5/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>): its axes, which the parser holds whatever their number, at most max_dimensions",
+      "given": {"path": "", "dimensions": "the dataset's dimensions, a list the role dataset checked"},
+      "derive": {"n": "len(dimensions)"},
+      "constraints": [
+        {"require": "n <= max_dimensions", "message": "{path}: dimensions {dimensions} is not 1 to 32 sizes"}
       ]
     }
   },
