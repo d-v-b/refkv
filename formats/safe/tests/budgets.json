@@ -12,14 +12,14 @@
       "input": "safe_l2a_deflated_xml.SAFE.zip",
       "value": 100,
       "past": {
-        "exempt": "its default is 2^26 bytes: an input past it has a deflated XML document that inflates to more than 64 MiB, too large to build and read in a test (and product metadata that large passes safe.max_xml's default of 2^24 bytes too)"
+        "make": "deflated_report_past_2_26_bytes"
       }
     },
     "safe.max_inflated": {
       "input": "safe_l2a_deflated_xml.SAFE.zip",
       "value": 100,
       "past": {
-        "exempt": "its default is 2^27 bytes: an input past it has deflated XML documents that inflate to more than 128 MiB, too large to build and read in a test"
+        "make": "deflated_reports_past_2_27_bytes"
       }
     },
     "safe.max_rest": {

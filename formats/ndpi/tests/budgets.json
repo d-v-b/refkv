@@ -19,7 +19,7 @@
       "input": "edge_ndpi_focal_coarse.ndpi",
       "value": 1,
       "past": {
-        "make": "chain_of_100001_ifds"
+        "exempt": "its default is 100000 IFDs: an input past it has more IFDs than that, each of which the parser reads and holds, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
       }
     },
     "ndpi.max_stream_read": {

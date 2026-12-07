@@ -26,7 +26,7 @@
       "input": "vsi_raw_gray_pyramid.vsi",
       "value": 1,
       "past": {
-        "exempt": "default is 2^20 fields of a container, each of which the parser holds; an input past it (16 MB of fields) takes seconds and over 2 GB of memory to read"
+        "exempt": "default is 2^20 fields of a container, each of which the parser holds; an input past it has more than a million fields, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
       }
     },
     "vsi.max_ifds": {

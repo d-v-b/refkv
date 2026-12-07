@@ -21,7 +21,10 @@ rejection table whose input passes a resource's limit. Its members, and no other
   file); and `"past"`, an input past the limit's default, `{"input": ...}` or `{"make": ...}` (one
   that refuses at the defaults, naming the limit, and reads with it raised: the case's own input is
   within the defaults, so it cannot show that a raised limit reads further), or why there is none,
-  `{"exempt": <why>}` (a default too large to build an input past, say);
+  `{"exempt": <why>}`. One cutoff decides which: an input past the default is built and read where
+  its files are about 32 MiB at most and reading it takes under about 500 MB of memory at its peak;
+  past that, it is exempt, its reason saying why (too large to build, or too costly to read in a
+  test);
 - `described`: the same, for a limit of what only a description in full reads (`refkv.build.read`,
   which describes the stored arrays in full, where `zarrify` does not: a sharded array's shard
   indexes);

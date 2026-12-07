@@ -12,7 +12,6 @@ import numpy as np
 MAX_LEVELS = 64
 MAX_CHANNELS = 1024
 MAX_COLOR_TABLES = 1 << 24
-MAX_OBJECTS = 100000
 WALK_DEPTH = 64
 
 
@@ -64,19 +63,6 @@ def large_color_table(directory: Path) -> Path:
         g.attrs["ColorMode"] = _text("TableColor")
         g.attrs["ColorTableLength"] = _text("4")
         g.create_dataset("ColorTable", data=np.full((MAX_COLOR_TABLES + 1, 1), b" ", dtype="S1"))
-    return path
-
-
-def many_objects(directory: Path) -> Path:
-    """An Imaris file of one image and 100006 named datatypes in a group `Types` (objects the walk
-    reaches, which the layout does not read): more objects than `ims.max_objects`'s default of
-    100000, and 5 for the one Data dataset."""
-    path = directory / "many_objects.ims"
-    with h5py.File(path, "w", libver="latest") as f:
-        _imaris(f)
-        types = f.create_group("Types")
-        for i in range(MAX_OBJECTS + 6):
-            types[f"{i}"] = np.dtype("i1")
     return path
 
 

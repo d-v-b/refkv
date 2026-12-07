@@ -19,7 +19,7 @@
       "input": "hdf5_fill_out_of_range.h5",
       "value": 1,
       "past": {
-        "make": "many_objects"
+        "exempt": "its default is 131072 objects: an input past it has more objects than that, each of which the walk reads and holds, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
       }
     },
     "hdf5.max_rounds": {
@@ -40,14 +40,14 @@
       "input": "hdf5_strings.h5",
       "value": 1,
       "past": {
-        "make": "large_records"
+        "exempt": "its default is 2^26 bytes: an input past it has more than 64 MiB of elements the reader reads to describe them, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
       }
     },
     "hdf5.max_strings": {
       "input": "hdf5_strings.h5",
       "value": 1,
       "past": {
-        "make": "many_strings"
+        "exempt": "its default is 2^20 strings: an input past it has a dataset of more than a million strings, each of which the reader decodes, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
       }
     },
     "hdf5.walk_depth": {

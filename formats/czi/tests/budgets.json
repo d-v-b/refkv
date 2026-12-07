@@ -26,7 +26,7 @@
       "input": "czi_gray8_single.czi",
       "value": 0,
       "past": {
-        "exempt": "default is 2^16 series with an image; an input past it (65537 subblocks, 27 MB) takes seconds and near 1 GB of memory to read, an array each"
+        "exempt": "default is 2^16 series with an image; an input past it has 65537 subblocks, an array each, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
       }
     },
     "czi.max_levels": {

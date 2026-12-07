@@ -4,6 +4,7 @@ writes a Zarr v3 store into the directory it is given and returns its path
 ones are their helpers."""
 
 import json
+import zipfile
 from pathlib import Path
 
 # the defaults of refkv's limits of a JSON document (rust/refkv-core/src/infra/json.rs) and of the
@@ -12,6 +13,7 @@ from pathlib import Path
 JSON_BYTES = 1 << 24
 JSON_DEPTH = 256
 MAX_SHARD_INDEXES = 1 << 24
+MAX_INFLATED = 1 << 27
 
 # the bytes of an inner chunk's entry in a shard's index: its offset and length, 8 bytes each
 ENTRY = 16
@@ -57,3 +59,18 @@ def long_shard_index(directory: Path) -> Path:
         "fill_value": 0, "codecs": [sharding], "attributes": {}}))
     (store / "c" / "0").write_bytes(b"\xff" * (chunks * ENTRY))
     return store
+
+
+def deflated_documents_past_2_27_bytes(directory: Path) -> Path:
+    """A zipped store of a root group and eight groups below it, each document deflated and padded
+    with spaces to 15 MiB, within `json_bytes`' default of 2^24 bytes: together more than
+    `zarr3.max_inflated`'s default of 2^27 bytes, in a file of a few hundred KiB."""
+    groups = ["", *(f"g{k}/" for k in range(8))]
+    each = MAX_INFLATED // len(groups) + 1
+    assert each <= JSON_BYTES
+    path = directory / "deflated_documents.zip"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for g in groups:
+            doc = json.dumps({"zarr_format": 3, "node_type": "group", "attributes": {}}).encode()
+            z.writestr(f"{g}zarr.json", doc + b" " * (each - len(doc)))
+    return path

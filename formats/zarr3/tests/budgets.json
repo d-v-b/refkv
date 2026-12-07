@@ -26,7 +26,7 @@
       "input": "zarr3_deflated_documents.zip",
       "value": 1,
       "past": {
-        "exempt": "its default is 2^27 bytes: an input past it is a zipped store whose deflated documents inflate to more than 128 MiB, more than eight documents within json_bytes' default of 2^24 bytes each, too large to build and read in a test"
+        "make": "deflated_documents_past_2_27_bytes"
       }
     }
   },

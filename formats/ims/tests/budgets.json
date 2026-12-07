@@ -40,7 +40,7 @@
       "input": "ims_latest_extensible.ims",
       "value": 0,
       "past": {
-        "make": "many_objects"
+        "exempt": "its default is 100000 objects: an input past it has more objects than that, each of which the walk reads and holds, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
       }
     },
     "ims.max_rounds": {

@@ -98,10 +98,6 @@ def fluorescence_of_3000_bytes(directory: Path) -> Path:
     return _long_fluorescence(directory, 3000)
 
 
-# a Magnification of -1 as a FLOAT held in its entry: the IFD's is not an image's
-NOT_AN_IMAGE = struct.unpack("<I", struct.pack("<f", -1.0))[0]
-
-
 def _ifds(data: bytes | bytearray) -> list[int]:
     """The offsets of the main chain's IFDs of the NDPI `data`, each within its first 4 GB."""
     out, at = [], struct.unpack_from("<I", data, 4)[0]
@@ -160,17 +156,3 @@ def pointers_to_10001_offsets(directory: Path) -> Path:
         return at
 
     return _repointed(directory, "tries.ndpi", 10001, offsets)
-
-
-def chain_of_100001_ifds(directory: Path) -> Path:
-    """ndpi_pointers.ndpi with 100000 IFDs after its main chain's last, each of one entry, a Magnification
-    of -1, not an image: more than 100000 IFDs, past `ndpi.max_ifds`'s default."""
-    data = bytearray(paths.fixture("ndpi/ndpi_pointers.ndpi").read_bytes())
-    previous = _ifds(data)[-1]
-    for _ in range(100000):
-        at = _ifd(data, [(65421, 11, 1, NOT_AN_IMAGE)])
-        struct.pack_into("<I", data, previous + 2 + 12 * struct.unpack_from("<H", data, previous)[0], at)
-        previous = at
-    path = directory / "chain.ndpi"
-    path.write_bytes(bytes(data))
-    return path

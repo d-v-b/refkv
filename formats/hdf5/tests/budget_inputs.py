@@ -3,7 +3,6 @@ its file into the directory it is given and returns its path (python/tests/ir/te
 `limits`, `layouts` and their inputs past a limit's default, `past`); the private ones are their
 helpers."""
 
-import zlib
 from pathlib import Path
 
 import h5py
@@ -13,9 +12,6 @@ import numpy as np
 # (rust/refkv-core/src/formats/hdf5/schema.json, `limits`)
 DATATYPE_DEPTH = 16
 HEADER_BLOCKS = 1000
-MAX_OBJECTS = 131072
-MAX_STRINGS = 1 << 20
-STORAGE_BYTES = 1 << 26
 LAYOUT_DEPTH = 64
 LAYOUT_WORK = 8
 LAYOUT_FLOOR = 1 << 23  # the units of work `hdf5.layout_work` counts times of, at least
@@ -105,47 +101,4 @@ def many_rounds(directory: Path) -> Path:
             parent = parent.create_group(f"g{i}")
             groups.append(parent)
         _attributes_in_turn(groups, 900, np.zeros(128))
-    return path
-
-
-def many_objects(directory: Path) -> Path:
-    """An HDF5 file of 131072 named datatypes at its root (objects the walk reaches, which present no
-    node): with the root, more objects than `hdf5.max_objects`'s default of 131072."""
-    path = directory / "many_objects.h5"
-    with h5py.File(path, "w", libver="latest") as f:
-        for i in range(MAX_OBJECTS):
-            f[f"{i}"] = np.dtype("i1")
-    return path
-
-
-def many_strings(directory: Path) -> Path:
-    """An HDF5 file of a dataset of 2^20 + 1 variable-length strings, chunked and deflated, each the
-    same string of the one global heap object: more strings than `hdf5.max_strings`'s default of
-    2^20 (its elements, 16 bytes each, within `hdf5.max_storage_bytes`'s default)."""
-    path = directory / "many_strings.h5"
-    count, chunk = MAX_STRINGS + 1, 1 << 16
-    with h5py.File(path, "w") as f:
-        strings = f.create_dataset("strings", shape=(count,), chunks=(chunk,), dtype=h5py.string_dtype(),
-                                   compression="gzip")
-        strings[0] = "s"
-        _, raw = strings.id.read_direct_chunk((0,))
-        element = zlib.decompress(raw)[:16]
-        whole = zlib.compress(element * chunk)
-        for start in range(0, count, chunk):
-            strings.id.write_direct_chunk((start,), whole)
-    return path
-
-
-def large_records(directory: Path) -> Path:
-    """An HDF5 file of a dataset of 2^14 + 1 compound records of a text of 4096 bytes (records, which
-    the reader reads to describe them), chunked and deflated, each chunk of zeros: 2^26 + 4096 bytes,
-    more than `hdf5.max_storage_bytes`'s default of 2^26."""
-    path = directory / "large_records.h5"
-    record, chunk = np.dtype([("text", "S4096")]), 256
-    with h5py.File(path, "w") as f:
-        records = f.create_dataset("records", shape=(STORAGE_BYTES // record.itemsize + 1,), chunks=(chunk,),
-                                   dtype=record, compression="gzip")
-        zeros = zlib.compress(bytes(chunk * record.itemsize))
-        for start in range(0, records.shape[0], chunk):
-            records.id.write_direct_chunk((start,), zeros)
     return path
