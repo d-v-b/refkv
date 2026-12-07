@@ -5,6 +5,7 @@ review findings, each closed and probed."""
 import json
 import sys
 import threading
+from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.util import module_from_spec, spec_from_file_location
 from types import ModuleType
@@ -298,8 +299,10 @@ def test_long_time_stamps_and_event_lists_are_held(tmp_path):
     assert len(sequence(held)) == 4000
 
 
+@cache
 def czi_generator() -> ModuleType:
-    """The CZI fixtures' writer, under a name of its own: each format's generator is `write_fixtures`."""
+    """The CZI fixtures' writer, under a name of its own: each format's generator is `write_fixtures`. Loaded
+    once, under the name test_czi_parts.py loads it by, which it takes over when this runs first."""
     spec = spec_from_file_location("czi_write_fixtures", paths.of("czi").generators / "write_fixtures.py")
     assert spec is not None
     assert spec.loader is not None
