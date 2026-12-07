@@ -133,11 +133,12 @@ fn tokens(text: &str) -> Vec<Token> {
     let c: Vec<char> = text.chars().collect();
     let mut v = Vec::new();
     let mut i = 0;
-    let quoted = |i: usize, hashes: usize| -> usize {
-        // the index past a string whose opening quote is at i, closed by a quote and `hashes` #s
+    let quoted = |i: usize, hashes: usize, raw: bool| -> usize {
+        // the index past a string whose opening quote is at i, closed by a quote and `hashes` #s (a
+        // raw string has no escapes)
         let mut k = i + 1;
         while k < c.len() {
-            if hashes == 0 && c[k] == '\\' {
+            if !raw && c[k] == '\\' {
                 k += 2;
                 continue;
             }
@@ -171,11 +172,11 @@ fn tokens(text: &str) -> Vec<Token> {
                 }
             }
         } else if x == '"' {
-            i = quoted(i, 0);
+            i = quoted(i, 0, false);
         } else if x == '\'' {
             // a character ('x', '\n', '\u{..}'), or a lifetime, whose name is read next
             if c.get(i + 1) == Some(&'\\') {
-                i += 2;
+                i += 3; // past the escaped character, which may be a quote
                 while i < c.len() && c[i] != '\'' {
                     i += 1;
                 }
@@ -196,9 +197,9 @@ fn tokens(text: &str) -> Vec<Token> {
                 hashes += 1;
             }
             if (id == "r" || id == "br") && c.get(i + hashes) == Some(&'"') {
-                i = quoted(i + hashes, hashes);
+                i = quoted(i + hashes, hashes, true);
             } else if id == "b" && c.get(i) == Some(&'"') {
-                i = quoted(i, 0);
+                i = quoted(i, 0, false);
             } else if id == "r" && hashes == 1 {
                 i += 1; // a raw identifier, read next
             } else {
@@ -270,15 +271,17 @@ fn path(t: &[Token], at: &mut usize, prefix: Vec<String>, out: &mut Vec<Vec<Stri
 }
 
 /// What the source `text` of the module `module` names: the paths, from the crate's root, that
-/// start at `crate`, `super`, `self` or a root (in inline `mod` blocks, from the block's module),
-/// and the modules it declares from other files (`mod x;`), and whether it has a `#[path]`.
+/// start at `crate`, `super`, `self`, a root (in inline `mod` blocks, from the block's module), a
+/// module the source declares or one of `bare` (the modules in scope by name, such as the formats
+/// a root mounts), and the modules it declares from other files (`mod x;`), and whether it has a
+/// `#[path]`.
 struct Read {
     paths: Vec<Vec<String>>,
     declared: Vec<String>,
     attributed: bool,
 }
 
-fn read(text: &str, module: &[String]) -> Read {
+fn read(text: &str, module: &[String], bare: &BTreeSet<String>) -> Read {
     let t = tokens(text);
     let mut r = Read { paths: Vec::new(), declared: Vec::new(), attributed: false };
     let mut inline: Vec<(String, usize)> = Vec::new();
@@ -288,6 +291,15 @@ fn read(text: &str, module: &[String]) -> Read {
         Some(Token::Ident(id)) => Some(id.as_str()),
         _ => None,
     };
+    let mut bare = bare.clone();
+    for k in 0..t.len() {
+        if ident(k) == Some("mod") && (k == 0 || t[k - 1] != Token::Path)
+            && let Some(name) = ident(k + 1)
+            && matches!(t.get(k + 2), Some(Token::Semi | Token::Open))
+        {
+            bare.insert(name.to_string());
+        }
+    }
     while at < t.len() {
         let here: Vec<String> = module.iter().cloned().chain(inline.iter().map(|(m, _)| m.clone())).collect();
         if t[at] == Token::Punct('#') && t.get(at + 1) == Some(&Token::Punct('[')) && ident(at + 2) == Some("path") {
@@ -332,6 +344,7 @@ fn read(text: &str, module: &[String]) -> Read {
                     Some((m, k))
                 }
                 _ if ROOTS.contains(&id) => Some((Vec::new(), at)),
+                _ if bare.contains(id) => Some((module.to_vec(), at)),
                 _ => None,
             },
             _ => None,
@@ -367,7 +380,7 @@ fn mounts(registry: &[Entry]) -> BTreeMap<PathBuf, Vec<String>> {
     let mut mounted = BTreeMap::new();
     while let Some((file, module, owns_dir)) = queue.pop_front() {
         let text = std::fs::read_to_string(src().join(&file)).unwrap();
-        let r = read(&text, &module);
+        let r = read(&text, &module, &BTreeSet::new());
         assert!(!r.attributed, "{}: the scan does not follow #[path]", file.display());
         // a mod.rs, or a file mounted with #[path], declares the modules of its own directory
         let dir = if owns_dir { file.parent().unwrap().to_path_buf() } else { file.with_extension("") };
@@ -394,11 +407,11 @@ fn modules(registry: &[Entry]) -> BTreeSet<String> {
     registry.iter().map(|e| e.module.clone()).collect()
 }
 
-/// The unit a path (from the crate's root) is in: `<m>` for a format's code (its module or its
-/// projection's), `<m>::read` / `<m>::write` for its routines, `<root>::<x>` for a shared module
-/// mounted at `<root>::<x>`, `<root>` for the rest of a root (its `mod.rs`'s own items), None
-/// outside the roots.
-fn unit_of(path: &[String], modules: &BTreeSet<String>, shared: &BTreeSet<Vec<String>>) -> Option<String> {
+/// The unit a path (from the crate's root) is in, by the modules `mounted` (each a module path):
+/// `<m>` for a format's code (its module or its projection's), `<m>::read` / `<m>::write` for its
+/// routines (mounted modules of those names), `<root>::<x>` for a shared module mounted at
+/// `<root>::<x>`, `<root>` for the rest of a root (its `mod.rs`'s own items), None outside the roots.
+fn unit_of(path: &[String], modules: &BTreeSet<String>, mounted: &BTreeSet<Vec<String>>) -> Option<String> {
     let root = path.first()?.as_str();
     if !ROOTS.contains(&root) {
         return None;
@@ -406,9 +419,10 @@ fn unit_of(path: &[String], modules: &BTreeSet<String>, shared: &BTreeSet<Vec<St
     let Some(m) = path.get(1) else { return Some(root.to_string()) };
     if modules.contains(m) {
         let r = routine(root);
-        return Some(if path.get(2).is_some_and(|s| s == r) { format!("{m}::{r}") } else { m.clone() });
+        let routine = path.len() >= 3 && path[2] == r && mounted.contains(&path[..3]);
+        return Some(if routine { format!("{m}::{r}") } else { m.clone() });
     }
-    Some(if shared.contains(&path[..2]) { format!("{root}::{m}") } else { root.to_string() })
+    Some(if mounted.contains(&path[..2]) { format!("{root}::{m}") } else { root.to_string() })
 }
 
 /// Whether `unit` is a shared module (`unit_of`'s `<root>` or `<root>::<x>`).
@@ -427,10 +441,7 @@ struct Scan {
 fn scan(registry: &[Entry]) -> Scan {
     let modules = modules(registry);
     let mounted = mounts(registry);
-    let shared: BTreeSet<Vec<String>> = mounted.values()
-        .filter(|m| m.len() >= 2 && !modules.contains(&m[1]))
-        .map(|m| m[..2].to_vec())
-        .collect();
+    let known: BTreeSet<Vec<String>> = mounted.values().cloned().collect();
     for dir in ROOTS {
         for path in files(&src().join(dir)) {
             let rel = path.strip_prefix(src()).unwrap().to_path_buf();
@@ -440,10 +451,15 @@ fn scan(registry: &[Entry]) -> Scan {
     let mut s = Scan { uses: BTreeMap::new(), sources: Vec::new() };
     for (rel, module) in &mounted {
         let text = std::fs::read_to_string(src().join(rel)).unwrap();
-        let user = unit_of(module, &modules, &shared).unwrap();
-        let paths = read(&text, module).paths;
+        let user = unit_of(module, &modules, &known).unwrap();
+        // a root's mod.rs has the formats it mounts in scope by name
+        let bare: BTreeSet<String> = known.iter()
+            .filter(|k| module.len() == 1 && k.len() == 2 && k[0] == module[0] && modules.contains(&k[1]))
+            .map(|k| k[1].clone())
+            .collect();
+        let paths = read(&text, module, &bare).paths;
         for p in &paths {
-            let Some(used) = unit_of(p, &modules, &shared) else { continue };
+            let Some(used) = unit_of(p, &modules, &known) else { continue };
             if (modules.contains(&used) || is_shared(&used)) && used != user {
                 let at = format!("{}: {}", rel.display(), p.join("::"));
                 s.uses.entry((user.clone(), used)).or_default().push(at);
@@ -744,14 +760,17 @@ fn the_scan_resolves_paths_mounts_sources_and_names_units() {
         use crate::{formats::{npy, dicom::syntax}, ir::Ir};
         fn f<'a>(x: &'a u8) { use self::x::Y; }
         mod tests { use super::super::hdf5::X; mod deeper { fn g() { super::Z; } } }
-        let c = a::b::c; let d = formats::hdf5::read::X;"####;
+        let c = a::b::c; let d = formats::hdf5::read::X;
+        let e = ('\'','"'); let f = crate::formats::caught::E; let g = r"raw\"; let h = crate::formats::raw::H;
+        mod plan; let k = plan::P; let l = tiff::T;"####;
     let want: Vec<Vec<String>> = [
         "formats::tiff", "formats::tiff::plan::A", "formats::tiff::plan::B", "formats::ndpi::frame",
         "formats::zarr2::Refine", "formats::npy", "formats::dicom::syntax", "ir::Ir",
         "formats::ndpi::describe::x::Y", "formats::ndpi::hdf5::X", "formats::ndpi::describe::tests::Z",
-        "formats::hdf5::read::X",
+        "formats::hdf5::read::X", "formats::caught::E", "formats::raw::H", "formats::ndpi::describe::plan::P",
+        "formats::ndpi::describe::tiff::T",
     ].iter().map(|s| p(s)).collect();
-    assert_eq!(read(text, &p("formats::ndpi::describe")).paths, want);
+    assert_eq!(read(text, &p("formats::ndpi::describe"), &["tiff".to_string()].into()).paths, want);
 
     let registry = registry();
     let mounted = mounts(&registry);
@@ -769,12 +788,14 @@ fn the_scan_resolves_paths_mounts_sources_and_names_units() {
     }
 
     let modules = modules(&registry);
-    let shared: BTreeSet<Vec<String>> = [p("project::tiled"), p("formats::zarr_stored")].into();
+    let known: BTreeSet<Vec<String>> =
+        ["project::tiled", "formats::zarr_stored", "formats::hdf5::read", "project::hdf5::write"].map(p).into();
     for (path, unit) in [
         ("formats::hdf5::Hdf5", Some("hdf5")),
         ("formats::hdf5::read::X", Some("hdf5::read")),
         ("project::hdf5::write::X", Some("hdf5::write")),
         ("project::hdf5::read::X", Some("hdf5")),
+        ("formats::tiff::read::X", Some("tiff")),
         ("project::mrc::image", Some("mrc")),
         ("layouts::mrc_dataset::X", Some("mrc_dataset")),
         ("project::tiled::X", Some("project::tiled")),
@@ -783,7 +804,7 @@ fn the_scan_resolves_paths_mounts_sources_and_names_units() {
         ("formats::refinements::HDF5", Some("formats")),
         ("ir::Ir", None),
     ] {
-        assert_eq!(unit_of(&p(path), &modules, &shared).as_deref(), unit, "{path}");
+        assert_eq!(unit_of(&p(path), &modules, &known).as_deref(), unit, "{path}");
     }
 
     let uses: BTreeMap<(String, String), Vec<String>> = [
