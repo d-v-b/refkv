@@ -16,7 +16,8 @@ attribute's value is not described yet.
   own data: the description reads no byte the parser did not, so it is the same however the
   file's bytes were fetched. After it come the fill value messages whose value the description
   cannot give (below). A message is the element the IR made of its data (`messages/<k>/data`),
-  or, where the IR holds none, a range of the source.
+  or, where the IR holds none (a message of no data, or one past the end of the parsed source), a
+  range of the source.
 - **`shape`** is the dataspace's current dimensions, absent for a null dataspace and for one that
   does not read. `axes` is absent: HDF5 stores an array in its declared order.
 - **`item_bits`** is eight times the datatype's size, the bytes of one stored element (for a
@@ -48,13 +49,15 @@ attribute's value is not described yet.
   its `name` where the message gives one, and `parameters`, a place of all its client data,
   where it has any. Each chunk the index holds is a row: its element; or, where the chunks of
   an implicit index are one `data` element, its range of that element (no range where the chunk
-  is all of the element); or, where the IR holds no element of it, its range of the source.
+  is all of the element); or, where the IR holds no element of it (a chunk past the end of the
+  parsed source), its range of the source.
   `skips` is the chunk's filter mask, less the bits past the pipeline; an edge chunk the dataset
   stores unfiltered skips every codec. A chunk the index does not hold has no row.
 - **A contiguous or compact dataset** is one unit in an empty chain: each axis `Each` of its
   length, or an empty `List` for an axis of length 0, under `short`. The row's bytes are the
   dataset's `data` element, or the range of its layout message's data that holds a compact
-  dataset's (a range of the source where the IR holds no element of it); a dataset of no
+  dataset's (a range of the source where the IR holds no element of it, as for bytes past the end
+  of the parsed source); a dataset of no
   bytes, and a contiguous one with no address, has no row. A dataset whose stored bytes are not
   as many as its elements', and a contiguous one whose data runs past the end of the file, has no
   grid.

@@ -16,7 +16,8 @@ use std::collections::HashMap;
 const OLD_FILL_VALUE: u16 = 0x04;
 
 /// The place of message `k` of header `h` (with `range` within its data): the element the
-/// emission made of its data, or, where it made none, a range of the parsed source.
+/// emission made of its data, or, where it made none (data of no bytes, or past the end of the
+/// parsed source: `Emit::val`), a range of the parsed source.
 fn msg_place(rec: &Recorded, base: u64, h: &Header, k: usize, m: &Msg, range: Option<(u64, u64)>) -> Place {
     match rec.msg.get(&(h.at, k)) {
         Some(&e) => Place::Element { element: e, member: None, range },

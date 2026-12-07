@@ -413,7 +413,8 @@ def test_hdf5_arrays_are_described_as_h5py_reads_them(path):
 
 def test_the_fixtures_hold_every_case_the_comparison_reads():
     """The comparison above compares something of each kind: no branch of it passes for want of a
-    fixture, but a row of ranges of the source, which only an IR out of room has."""
+    fixture, but a row of ranges of the source, which only bytes the parsed source does not hold
+    (a file cut short) have."""
     seen: Counter = Counter()
     for path in FILES:
         seen += compared(path)[1]
