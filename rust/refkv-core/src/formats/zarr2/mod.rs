@@ -10,8 +10,7 @@
 //! writes: each array's `zarr.json` (without its attributes), its separator and chunk grid, and
 //! each node's source metadata `S`. Each document read is a held
 //! object: a value per top-level member (its value's text, `ascii[n]`, named by its key as
-//! [`crate::ir::source_names`] names texts), the rest gaps; a document of more than 4096
-//! members is one value, `json`. Every other object (chunks among
+//! [`crate::ir::source_names`] names texts), the rest gaps. Every other object (chunks among
 //! them) stays referenced. A store this format refuses is rejected with the reason. An array it
 //! cannot present, below a root group, is left out and recorded instead (§3.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>).
@@ -41,8 +40,6 @@ pub mod refine;
 pub use refine::Refine;
 
 pub static ZARR2_SCHEMA: &str = include_str!("schema.json");
-
-pub use crate::infra::json::MAX_MEMBERS;
 
 /// A document's top-level members: key, and the extent (start, end) of the value's text.
 type Members = Vec<(String, u64, u64)>;

@@ -30,12 +30,12 @@ store("n5_probe_deep", {"/".join(["a"] * k + ["attributes.json"]): {"n5": "4.0.0
 # many candidates at one level: one round of many reads
 wide = 1500 if small else 20000
 store("n5_probe_wide", {"attributes.json": {}, **{f"g{k}/attributes.json": {"k": k} for k in range(wide)}})
-# a document of 800,000 members (more than 4096: one value json in the IR)
+# a document of 800,000 members, a value per member in the IR
 n = 100_000 if small else 800_000  # under the 16 MiB a document may have
 store("n5_probe_members", {"attributes.json": "{" + ",".join(f'"m{k}":{k}' for k in range(n)) + "}"})
-# one name repeated, more than 4096 times (one value json in the IR); the hierarchy keeps the last
+# one name repeated, a value per member in the IR; the hierarchy keeps the last
 store("n5_probe_repeated", {"attributes.json": "{" + ",".join(f'"m":{k}' for k in range(n // 4)) + "}"})
-# 4096 members, the most a document has one value per member for: m, then m~1 to m~4095
+# 4096 members of one name: m, then m~1 to m~4095
 store("n5_probe_repeated_4096", {"attributes.json": "{" + ",".join(f'"m":{k}' for k in range(4096)) + "}"})
 # a grid at the integer limit, with chunk keys at its edges and past them
 big = 2**53 - 1

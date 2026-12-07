@@ -178,24 +178,18 @@ fn ignored_keys_under_a_root_dataset_are_recorded() {
 }
 
 #[test]
-fn a_document_of_more_than_4096_members_is_one_value() {
+fn a_document_of_many_members_is_a_value_per_member() {
     // the root document's object is element 1 (the root is 0); a member named json is renamed
     for members in [4096usize, 4097] {
         let doc = format!("{{\"json\":0,{}}}", (1..members).map(|k| format!("\"m{k}\":{k}")).collect::<Vec<_>>().join(","));
-        let n = doc.len() as u64;
         let files = BTreeMap::from([("attributes.json".to_string(), doc.into_bytes())]);
         let (out, ir) = zarrify(&files, &[]).unwrap();
         let kids: Vec<u32> = (0..ir.len() as u32).filter(|&i| ir.parent[i as usize] == 1).collect();
         let named = |i: u32| (ir.names.get(ir.name[i as usize]).to_string(), ir.nidx[i as usize]);
-        if members > 4096 {
-            assert_eq!(kids.len(), 1);
-            assert_eq!((named(kids[0]).0.as_str(), ir.start[kids[0] as usize], ir.len[kids[0] as usize]), ("json", 0, n));
-        } else {
-            let values = kids.iter().filter(|&&i| ir.kind[i as usize] == refkv_core::ir::VALUE).count();
-            assert_eq!(values, 4096);
-            assert!(kids.iter().any(|&i| named(i) == ("json~".to_string(), 0)));
-            assert!(!kids.iter().any(|&i| named(i).0 == "json"));
-        }
+        let values = kids.iter().filter(|&&i| ir.kind[i as usize] == refkv_core::ir::VALUE).count();
+        assert_eq!(values, members);
+        assert!(kids.iter().any(|&i| named(i) == ("json~".to_string(), 0)));
+        assert!(!kids.iter().any(|&i| named(i).0 == "json"));
         assert_eq!(out.summary["objects"], 1);
     }
 }

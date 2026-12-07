@@ -718,28 +718,21 @@ impl P<'_> {
     }
 }
 
-/// The top-level members a document may have and be held as a value per member; one with more
-/// is one value, `json` (the view would show only the first few thousand of them anyway, and
-/// the rows of distinct names do not fold).
-pub const MAX_MEMBERS: usize = 4096;
-
-/// The names a member cannot take plainly: the gaps' (`gaps/<o>`) and the whole document's.
+/// The names a member cannot take plainly: the gaps' (`gaps/<o>`), and `json`, which named a
+/// document of many members held as one value until every document was held a value per member:
+/// kept, so that no member's name changes.
 pub const FIXED_NAMES: [&str; 2] = ["gaps", "json"];
 
 /// Holds a store's document, the object `o` of `n` bytes, in its IR (design/IR.md §4
 /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): a value per
 /// top-level member (`members`, from [`parse`]: its value's text, `ascii[n]`, named by its key
-/// as [`crate::ir::source_names`] names texts, with [`FIXED_NAMES`] fixed), the rest gaps
-/// ([`crate::ir::check::finish`] fills them); a document of no member is one gap, one of more than
-/// [`MAX_MEMBERS`] one value, `json`.
+/// as [`crate::ir::source_names`] names texts, with [`FIXED_NAMES`] fixed), however many there are
+/// (the IR's limits `records` and `elements` bound them), the rest gaps
+/// ([`crate::ir::check::finish`] fills them); a document of no member is one gap.
 pub fn hold(ir: &mut crate::ir::Ir, o: u32, n: u64, members: &[(String, u64, u64)]) -> crate::error::Res<()> {
-    use crate::ir::{source_names, GAP, NO_INDEX};
+    use crate::ir::{source_names, GAP};
     if members.is_empty() {
         ir.add(GAP, o, "gaps/", 0, "", 0, Some((0, n)))?;
-        return Ok(());
-    }
-    if members.len() > MAX_MEMBERS {
-        ir.value(o, "json", NO_INDEX, &format!("ascii[{n}]"), 0, (0, n), None)?;
         return Ok(());
     }
     let texts: Vec<&str> = members.iter().map(|m| m.0.as_str()).collect();

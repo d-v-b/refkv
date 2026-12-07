@@ -125,8 +125,8 @@ fn documents_are_read_as_json_by_the_store_rules() {
     let mut files = walk(&fixtures().join("zarr2_hierarchy"));
     files.insert(".zattrs".into(), format!("{{\"a\":{}{}}}", "[".repeat(255), "]".repeat(255)).into_bytes());
     output(&files).unwrap();
-    // a document of more than 4096 members is one value, `json`, and rebuilds as any other
-    for (n, values) in [(4096usize, 4096usize), (4097, 1)] {
+    // a document of many members is a value per member, and rebuilds as any other
+    for (n, values) in [(4096usize, 4096usize), (4097, 4097)] {
         let mut files = walk(&fixtures().join("zarr2_hierarchy"));
         let doc = format!("{{{}}}", (0..n).map(|i| format!("\"k{i}\":{i}")).collect::<Vec<_>>().join(","));
         files.insert(".zattrs".into(), doc.into_bytes());
@@ -136,10 +136,6 @@ fn documents_are_read_as_json_by_the_store_rules() {
         let o = (0..ir.len() as u32).find(|&i| ir.kind[i as usize] == refkv_core::ir::OBJECT && ir.key(i) == ".zattrs").unwrap();
         let kids: Vec<u32> = ir.children(o).iter().copied().filter(|&c| ir.kind[c as usize] == refkv_core::ir::VALUE).collect();
         assert_eq!(kids.len(), values, "{n}");
-        if values == 1 {
-            let c = kids[0] as usize;
-            assert_eq!((ir.names.get(ir.name[c]), ir.start[c], ir.len[c]), ("json", 0, files[".zattrs"].len() as u64));
-        }
         assert!(assert_store_rebuilt(&ir, &files).iter().any(|k| k == ".zattrs"), "{n}");
     }
     let deep = format!("{}{}", "[".repeat(257), "]".repeat(257));
@@ -240,11 +236,8 @@ fn members_named_gaps_or_json_keep_the_ir_valid_and_rebuild() {
         let o = (0..ir.len() as u32).find(|&i| ir.kind[i as usize] == refkv_core::ir::OBJECT && ir.key(i) == ".zattrs").unwrap();
         let names: Vec<(String, u64)> = ir.children(o).iter().filter(|&&c| ir.kind[c as usize] == refkv_core::ir::VALUE)
             .map(|&c| (ir.names.get(ir.name[c as usize]).to_string(), ir.nidx[c as usize])).collect();
-        let want: Vec<(String, u64)> = if n > 4096 {
-            vec![("json".into(), refkv_core::ir::NO_INDEX)]
-        } else {
-            vec![("gaps~".into(), 0), ("json~".into(), 0), ("gaps%2F~".into(), 0)]
-        };
+        let want: Vec<(String, u64)> = [("gaps~".into(), 0), ("json~".into(), 0), ("gaps%2F~".into(), 0)].into_iter()
+            .chain((3..n).map(|i| (format!("k{i}"), refkv_core::ir::NO_INDEX))).collect();
         assert_eq!(names, want, "{n}");
         assert!(assert_store_rebuilt(&ir, &files).iter().any(|k| k == ".zattrs"), "{n}");
     }

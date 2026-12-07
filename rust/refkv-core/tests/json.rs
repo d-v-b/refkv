@@ -1,6 +1,6 @@
 //! How a store format holds a document in its IR (src/infra/json.rs `hold`, which the N5 and Zarr v2
-//! formats share): a value per top-level member, named apart from the gaps and from the name of a
-//! document held whole; a document of more than `MAX_MEMBERS` members is one value `json`.
+//! formats share): a value per top-level member, however many it has, named apart from the gaps and
+//! from `json`, the name a document of many members once had held whole.
 
 mod common;
 
@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use refkv_core::ir::{Ir, VALUE, GAP};
 use refkv_core::run::store::StoreFormat;
 use refkv_core::error::Error;
-use refkv_core::infra::json::{hold, keyed, parse, parse_omissible, Within, MAX_DEPTH, MAX_DOCUMENT, MAX_MEMBERS};
+use refkv_core::infra::json::{hold, keyed, parse, parse_omissible, Within, MAX_DEPTH, MAX_DOCUMENT};
 use refkv_core::limits::Limits;
 
 /// The children of the one object of a store IR holding `doc`: (name, name index, kind).
@@ -29,8 +29,10 @@ fn documents_are_held_a_value_per_member_named_apart() {
     assert_eq!(values, [("gaps~".into(), 0), ("json~".into(), 0), ("a".into(), none), ("a~".into(), 1)]);
     assert!(kids.iter().any(|k| k.2 == GAP && k.0 == "gaps/"));
     assert!(held("{}").iter().all(|k| k.2 == GAP));
-    let many = format!("{{{}}}", (0..=MAX_MEMBERS).map(|i| format!("\"k{i}\":{i}")).collect::<Vec<_>>().join(","));
-    assert_eq!(held(&many), [("json".to_string(), none, VALUE)]);
+    // a document of many members holds each one
+    let many = format!("{{{}}}", (0..5000).map(|i| format!("\"k{i}\":{i}")).collect::<Vec<_>>().join(","));
+    let values: Vec<String> = held(&many).into_iter().filter(|k| k.2 == VALUE).map(|k| k.0).collect();
+    assert_eq!(values, (0..5000).map(|i| format!("k{i}")).collect::<Vec<_>>());
 }
 
 /// A store's document is read within the caller's limits of its bytes and its depth (`json_bytes`,
