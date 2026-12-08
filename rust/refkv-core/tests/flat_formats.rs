@@ -1,12 +1,13 @@
 //! The goal of making every profile its own format (d-v-b/refkv#459): no format is a child of
-//! another's parser. A format reads its inputs with its own parser, description, projection and
-//! detector; code several formats share is a routine (a module named `read` in a format's module,
-//! on the parse side, or `write` in its projection's), which enforces no format's rules and names
-//! no parser, store run, profile or description, or a shared module (a module of `src/formats`,
-//! `src/project` or `src/layouts` that is no format's), which names no format's code but its
-//! routines. One input may still be readable by several formats (an Imaris file is an HDF5 file):
-//! the chooser picks one by its detectors' precedence, and naming a format reads the input with
-//! that format alone.
+//! another's parser. A format has its own detector, rules, description, projection and run; it has
+//! a parser of its own only where it reads bytes differently from the formats whose routines it
+//! shares (OME-Zarr, say, reads a store as Zarr does, so it has none). Code several formats share
+//! is a routine (a module named `read` in a format's module, on the parse side, or `write` in its
+//! projection's), which enforces no format's rules and names no parser, store run, profile or
+//! description, or a shared module (a module of `src/formats`, `src/project` or `src/layouts` that
+//! is no format's), which names no format's code but its routines. One input may still be readable
+//! by several formats (an Imaris file is an HDF5 file): the chooser picks one by its detectors'
+//! precedence, and naming a format reads the input with that format alone.
 //!
 //! Today three families are not flat: a parent whose parser a child refines (the registry's
 //! `chosen_by`, the parent's `Refine` hooks and the generated `refinements` tables), and children
