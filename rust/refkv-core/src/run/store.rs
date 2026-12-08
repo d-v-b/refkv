@@ -75,16 +75,14 @@ pub struct StoreStats {
     pub batches: u64,
     pub ranges: u64,
     pub asked: u64,
-    pub requests: u64,
     pub spans: u64,
-    pub bytes: u64,
 }
 
 /// What a run's layouts copy or sample of its parse, by (virtual offset, length): `layouts::reads`.
 type Reads = fn(&crate::layouts::Input, &Chunking) -> Res<Vec<(u64, u64)>>;
 
 /// A store parser's finished parse, which the run keeps until it is finished itself: its IR and
-/// description, the profile it decided, and its counts.
+/// description, its profile, and its counts.
 struct Held {
     ir: Ir,
     description: Box<dyn AnyDescription>,
@@ -107,12 +105,10 @@ pub struct StoreRun {
     whole: HashMap<usize, Vec<u8>>,
     read_any: Vec<bool>,
     concurrency: usize,
-    /// the requests and the bytes the run may read: the limits `requests` and `bytes_read` the
-    /// caller set, else defaults that grow with each object found
-    reads_limit: u64,
-    bytes_limit: u64,
-    /// the limits the caller set
-    limits: Limits,
+    /// the input's reads: the requests made and the bytes read, within the caller's limits
+    /// `requests` and `bytes_read` (else defaults that grow with each object found), those of
+    /// the chooser that chose the run's profile included (`StoreRun::chosen`)
+    pub reader: crate::run::reader::Reader,
     pub stats: StoreStats,
     done: bool,
     ignored: Vec<String>,
@@ -132,6 +128,10 @@ pub struct StoreRun {
     reads: Reads,
     /// the profile the parser chose, once it is finished
     chosen: Option<&'static str>,
+    /// the refinement of the format the caller named (`refinement`), which a rejection names
+    naming: Option<&'static str>,
+    /// the objects read whole before the run (`seed`), from which their reads are served
+    seeded: HashMap<usize, Vec<u8>>,
     /// the parser's parse once it is done, or its error, which `finish` gives
     held: Option<Res<Held>>,
     /// the batch is the layouts': the virtual offset of each of its ranges, in the order asked
@@ -159,7 +159,29 @@ impl StoreRun {
     /// listing's IR and each IR the parser builds have them, and a store that passes one is
     /// refused naming it.
     pub fn with_limits(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking, limits: &Limits) -> Res<StoreRun> {
-        Self::build(format, keys, concurrency, chunking, limits, crate::layouts::reads, &|ir, objects, keys| format.store().parser(ir, objects, keys))
+        let reader = crate::run::reader::Reader::store(&keys, limits);
+        Self::build(format, keys, concurrency, chunking, reader, crate::layouts::reads, &|ir, objects, keys| format.store().parser(ir, objects, keys))
+    }
+
+    /// The run of the profile `chooser` chose (`crate::run::choose::StoreChooser`), over its
+    /// listing and within its limits: the run of its store format, reading the store as the
+    /// refinement chosen where one was (`StoreRun::refinement`). It reads through the chooser's
+    /// reader, so the documents the chooser read count once toward the limits `requests` and
+    /// `bytes_read` and in the run's counts, and are served without a request (a read of one, a
+    /// span of it). The run is the host's as `with_limits`'s is; an error when the chooser has
+    /// chosen no profile.
+    pub fn chosen(chooser: crate::run::choose::StoreChooser, concurrency: usize, chunking: Chunking) -> Res<StoreRun> {
+        let (format, profile, keys, reader, read) =
+            chooser.into_chosen().ok_or_else(|| Error::internal("a run of a store chooser that chose no profile"))?;
+        let mut run = Self::build(format, keys, concurrency, chunking, reader, crate::layouts::reads,
+                                  &|ir, objects, keys| format.store().parser(ir, objects, keys))?;
+        if profile != format.name() {
+            run.refinement(profile)?;
+        }
+        for (key, data) in read {
+            run.seed(&key, data)?;
+        }
+        Ok(run)
     }
 
     /// A run of the parser `make` gives (for the listing's IR, its objects and keys), as `format`,
@@ -168,24 +190,22 @@ impl StoreRun {
     #[allow(clippy::type_complexity)]
     pub fn with(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize,
                 make: &dyn Fn(Ir, Vec<u32>, &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>) -> Res<StoreRun> {
-        Self::build(format, keys, concurrency, Chunking::default(), &Limits::default(), |_, _| Ok(Vec::new()), make)
+        let reader = crate::run::reader::Reader::store(&keys, &Limits::default());
+        Self::build(format, keys, concurrency, Chunking::default(), reader, |_, _| Ok(Vec::new()), make)
     }
 
     #[allow(clippy::type_complexity)]
-    fn build(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking, limits: &Limits, reads: Reads,
-             make: &dyn Fn(Ir, Vec<u32>, &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>) -> Res<StoreRun> {
-        let mut ir = Ir::new_store().limited(limits)?;
+    fn build(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking, reader: crate::run::reader::Reader,
+             reads: Reads, make: &dyn Fn(Ir, Vec<u32>, &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>) -> Res<StoreRun> {
+        let mut ir = Ir::new_store().limited(reader.limits())?;
         let objects = ir.listing(&keys)?;
         let mut parser = make(ir, objects.clone(), &keys)?;
-        parser.limits(limits)?;
-        let total: u64 = keys.iter().map(|k| k.1).fold(0u64, |a, b| a.saturating_add(b));
+        parser.limits(reader.limits())?;
         Ok(StoreRun {
             format,
             known: keys.iter().map(|k| k.0.clone()).collect(),
             read_any: vec![false; keys.len()],
-            reads_limit: limits.or("requests", (1 << 20) + 4 * keys.len() as u64),
-            bytes_limit: limits.or("bytes_read", (1u64 << 24).saturating_add(total.saturating_mul(2))),
-            limits: limits.clone(),
+            reader,
             keys,
             objects,
             parser: Some(parser),
@@ -205,6 +225,8 @@ impl StoreRun {
             chunking,
             reads,
             chosen: None,
+            naming: None,
+            seeded: HashMap::new(),
             held: None,
             copying: None,
             copied: Default::default(),
@@ -267,6 +289,50 @@ impl StoreRun {
         Ok(())
     }
 
+    /// The caller named the refinement `profile` of the run's format, which a detector chose
+    /// (`crate::run::choose::StoreChooser`) or the caller asked for, before the first poll
+    /// (`StoreParser::refinement`; spec/zarrify.md §1.7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>): the
+    /// run reads the store as that refinement's, and rejects one the refinement's test does not
+    /// claim.
+    pub fn refinement(&mut self, profile: &str) -> Res<()> {
+        if self.stats.batches > 0 || self.done {
+            return Err(Error::internal("the profile named after the first poll"));
+        }
+        if crate::formats::refinements::chosen_by(profile) != Some(self.format.name()) {
+            return Err(Error::internal(format!("{profile} is no refinement of {}", self.format.name())));
+        }
+        let name = self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?.refinement(profile)?;
+        self.naming = Some(name);
+        Ok(())
+    }
+
+    /// A document the chooser read whole through the run's reader (`StoreRun::chosen`), before the
+    /// first poll: a read of it is served from these bytes, with no request. The reader counted
+    /// its request and bytes; the run counts the object, and a span of it, as its own reads do.
+    fn seed(&mut self, key: &str, data: Vec<u8>) -> Res<()> {
+        if self.stats.batches > 0 || self.done {
+            return Err(Error::internal("an object seeded after the first poll"));
+        }
+        let k = self.keys.iter().position(|(name, _)| name == key)
+            .ok_or_else(|| Error::internal(format!("{key}, seeded, is not listed")))?;
+        let size = self.keys[k].1;
+        if data.len() as u64 != size {
+            return Err(Error::Failed(format!("{key}: the bytes seeded are not its {size}")));
+        }
+        if self.seeded.contains_key(&k) {
+            return Ok(());
+        }
+        if !self.read_any[k] {
+            self.read_any[k] = true;
+            self.stats.objects += 1;
+        }
+        self.stats.spans += 1;
+        self.whole.insert(k, data.clone());
+        self.seeded.insert(k, data);
+        Ok(())
+    }
+
     /// The keys the listing ignores (spec/zarrify.md §1.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which are
     /// not objects of the IR, given before the first poll: `keys`, the relative keys of the
@@ -293,7 +359,7 @@ impl StoreRun {
     /// decides otherwise), which a rejection names: a host asks it after the last poll, before
     /// the output, whose checks are that profile's.
     pub fn profile(&self) -> &'static str {
-        self.parser.as_ref().map_or(self.chosen, |p| p.chosen()).unwrap_or(self.format.profile())
+        self.parser.as_ref().map_or(self.chosen, |p| p.chosen()).or(self.naming).unwrap_or(self.format.profile())
     }
 
     /// The requests to make now, concurrently; None when the parser is done and the layouts'
@@ -331,63 +397,77 @@ impl StoreRun {
         self.probes.clear();
         self.outside.clear();
         self.answered = 0;
-        // a batch is pending until served, even one of empty ranges only (no request)
-        if !self.round.is_empty() || !self.asked.is_empty() {
-            if self.got.iter().any(|g| g.is_none()) {
-                return Err(Error::Internal("poll before every request of the batch completed".into()));
-            }
-            self.serve()?;
-            if self.parser.is_none() {
-                self.done = true;
-                return Ok(None);
-            }
-        }
-        let p = self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?;
-        match p.step()? {
-            StoreStep::Done => {
-                self.held = Some(self.close());
-                let ranges = match self.layouts_read() {
-                    Ok(ranges) => ranges,
-                    // the parse stands, and its output gives the refusal
-                    Err(e @ (Error::Rejected(_) | Error::Budget(..))) => {
-                        self.refused = Some(e);
-                        Vec::new()
-                    }
-                    Err(e) => return Err(e),
-                };
-                if ranges.is_empty() {
+        loop {
+            // a batch is pending until served, even one of empty ranges only (no request)
+            if !self.round.is_empty() || !self.asked.is_empty() {
+                if self.got.iter().any(|g| g.is_none()) {
+                    return Err(Error::Internal("poll before every request of the batch completed".into()));
+                }
+                self.serve()?;
+                if self.parser.is_none() {
                     self.done = true;
                     return Ok(None);
                 }
-                self.begin(ranges)?;
-                Ok(Some(self.round.clone()))
             }
-            StoreStep::Read(ranges) => {
-                self.begin(ranges)?;
-                Ok(Some(self.round.clone()))
-            }
-            StoreStep::Probe(keys) => {
-                if keys.is_empty() {
-                    return Err(Error::internal("a batch of no probes"));
-                }
-                let mut seen: std::collections::HashSet<&str> = self.keys.iter().map(|k| k.0.as_str()).collect();
-                for k in &keys {
-                    if k.is_empty() || k.split('/').any(|s| s.is_empty() || s == "." || s == "..") || !seen.insert(k.as_str()) {
-                        return Err(Error::internal(format!("the probed key {k:?} is listed already, or is not a key")));
+            let p = self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?;
+            return match p.step()? {
+                StoreStep::Done => {
+                    self.held = Some(self.close());
+                    let ranges = match self.layouts_read() {
+                        Ok(ranges) => ranges,
+                        // the parse stands, and its output gives the refusal
+                        Err(e @ (Error::Rejected(_) | Error::Budget(..))) => {
+                            self.refused = Some(e);
+                            Vec::new()
+                        }
+                        Err(e) => return Err(e),
+                    };
+                    if ranges.is_empty() {
+                        self.done = true;
+                        return Ok(None);
                     }
+                    self.begin(ranges)?;
+                    if self.served_seeded() {
+                        continue;
+                    }
+                    Ok(Some(self.round.clone()))
                 }
-                self.probed += keys.len() as u64;
-                let most = self.limits.or("files", crate::parse::beside::MAX_FILES);
-                if self.probed > most {
-                    return Err(Error::over("files", format!("the input names more than {most} files")));
+                StoreStep::Read(ranges) => {
+                    self.begin(ranges)?;
+                    if self.served_seeded() {
+                        continue;
+                    }
+                    Ok(Some(self.round.clone()))
                 }
-                self.stats.batches += 1;
-                self.outside = vec![false; keys.len()];
-                self.probes = keys;
-                self.answered = 0;
-                Ok(Some(Vec::new()))
-            }
+                StoreStep::Probe(keys) => {
+                    if keys.is_empty() {
+                        return Err(Error::internal("a batch of no probes"));
+                    }
+                    let mut seen: std::collections::HashSet<&str> = self.keys.iter().map(|k| k.0.as_str()).collect();
+                    for k in &keys {
+                        if k.is_empty() || k.split('/').any(|s| s.is_empty() || s == "." || s == "..") || !seen.insert(k.as_str()) {
+                            return Err(Error::internal(format!("the probed key {k:?} is listed already, or is not a key")));
+                        }
+                    }
+                    self.probed += keys.len() as u64;
+                    let most = self.reader.limits().or("files", crate::parse::beside::MAX_FILES);
+                    if self.probed > most {
+                        return Err(Error::over("files", format!("the input names more than {most} files")));
+                    }
+                    self.stats.batches += 1;
+                    self.outside = vec![false; keys.len()];
+                    self.probes = keys;
+                    self.answered = 0;
+                    Ok(Some(Vec::new()))
+                }
+            };
         }
+    }
+
+    /// Whether the batch just begun is served from seeded objects alone, with no request: its
+    /// ranges are then fed at once.
+    fn served_seeded(&self) -> bool {
+        self.round.is_empty() && self.asked.iter().any(|(k, _, _)| self.seeded.contains_key(k))
     }
 
     /// The keys of the pending batch of probes the host answers, in order: those in the scope.
@@ -448,12 +528,7 @@ impl StoreRun {
             self.keys.push((key, size));
             self.objects.push(e);
             self.read_any.push(false);
-            if self.limits.get("requests").is_none() {
-                self.reads_limit += 4;
-            }
-            if self.limits.get("bytes_read").is_none() {
-                self.bytes_limit = self.bytes_limit.saturating_add(size.saturating_mul(2));
-            }
+            self.reader.found(size);
         }
         Ok(())
     }
@@ -475,7 +550,12 @@ impl StoreRun {
         self.stats.ranges += ranges.len() as u64;
         self.asked = ranges;
         self.round.clear();
+        let (mut requests, mut bytes) = (0u64, 0u64);
         for (k, rs) in by {
+            // an object seeded whole is served from its bytes (`serve`)
+            if self.seeded.contains_key(&k) {
+                continue;
+            }
             let spans = crate::run::plan::plan_spans(&rs, GAP, CAP, self.concurrency);
             if spans.is_empty() {
                 continue;
@@ -485,21 +565,16 @@ impl StoreRun {
                 self.stats.objects += 1;
             }
             self.stats.spans += spans.len() as u64;
-            self.stats.bytes += spans.iter().map(|s| s.1 - s.0).sum::<u64>();
+            bytes = bytes.saturating_add(spans.iter().map(|s| s.1 - s.0).sum::<u64>());
             // an object's spans in requests of at most SPANS_PER_REQUEST, which the host makes
             // concurrently: a GRIB file's message heads, megabytes apart, are read at once (a
             // fixed count, not the host's concurrency, so that every host makes the same requests)
             for group in spans.chunks(SPANS_PER_REQUEST) {
-                self.stats.requests += 1;
+                requests += 1;
                 self.round.push(ObjectRequest { object: k, key: self.keys[k].0.clone(), spans: group.to_vec() });
             }
         }
-        if self.stats.requests > self.reads_limit {
-            return Err(Error::over("requests", format!("more than {} object reads", self.reads_limit)));
-        }
-        if self.stats.bytes > self.bytes_limit {
-            return Err(Error::over("bytes_read", format!("more than {} bytes read", self.bytes_limit)));
-        }
+        self.reader.charge(requests, bytes)?;
         self.got = vec![None; self.round.len()];
         Ok(())
     }
@@ -533,6 +608,11 @@ impl StoreRun {
             }
             spans.entry(q.object).or_default().extend(q.spans.into_iter().zip(parts));
         }
+        for (k, _, _) in &self.asked {
+            if let Some(b) = self.seeded.get(k) {
+                spans.entry(*k).or_insert_with(|| vec![((0, b.len() as u64), b.clone())]);
+            }
+        }
         let copying = self.copying.take();
         for (i, (k, o, n)) in std::mem::take(&mut self.asked).into_iter().enumerate() {
             let data: &[u8] = if n == 0 {
@@ -553,7 +633,7 @@ impl StoreRun {
     }
 
     /// The parser's parse, finished: the IR (its held objects holding their bytes), the
-    /// description, the profile it decided and its counts.
+    /// description, its profile and its counts.
     fn close(&mut self) -> Res<Held> {
         let p = self.parser.take().ok_or_else(|| Error::internal("no parser"))?;
         let whole = std::mem::take(&mut self.whole);
@@ -635,7 +715,7 @@ impl StoreRun {
     pub fn stats_json(&self) -> J {
         let s = &self.stats;
         json!({"objects": s.objects, "batches": s.batches, "ranges": s.ranges, "asked": s.asked,
-               "requests": s.requests, "spans": s.spans, "bytes": s.bytes, "listed": self.keys.len()})
+               "requests": self.reader.requests(), "spans": s.spans, "bytes": self.reader.bytes(), "listed": self.keys.len()})
     }
 
     /// Finishes: the output (`store_output`), sealed for a host that records the ranges'
@@ -759,9 +839,25 @@ pub fn run_store(format: StoreFormat, keys: Vec<(String, u64)>, read: &dyn Fn(us
     run_store_parsed(format, keys, read)?.into_json()
 }
 
-/// `run_store`, with the description as its format's.
+/// `run_store`, with the description as its format's: the run of the profile of the format's
+/// family that the store's detectors choose (`crate::run::choose::StoreChooser::within`), seeded
+/// with the documents they read.
 pub fn run_store_parsed(format: StoreFormat, keys: Vec<(String, u64)>, read: &dyn Fn(usize) -> Vec<u8>) -> Res<StoreParsed> {
-    let mut r = StoreRun::new(format, keys, 8)?;
+    use crate::run::choose::{StoreChoice, StoreChooser};
+    let index: HashMap<String, usize> = keys.iter().enumerate().map(|(k, (key, _))| (key.clone(), k)).collect();
+    let mut chooser = StoreChooser::within(format, keys, &Limits::default());
+    loop {
+        match chooser.step()? {
+            StoreChoice::Read(want) => {
+                for key in want {
+                    chooser.feed(&key, read(index[&key]))?;
+                }
+            }
+            StoreChoice::Chosen(_) => break,
+            StoreChoice::None => return Err(Error::internal(format!("no profile of {}'s family chosen", format.name()))),
+        }
+    }
+    let mut r = StoreRun::chosen(chooser, 8, Chunking::default())?;
     while let Some(reqs) = r.poll()? {
         for (k, q) in reqs.iter().enumerate() {
             let b = read(q.object);
@@ -874,7 +970,8 @@ mod tests {
     /// A run of `Counts` over the objects `a` (10 bytes) and `b` (20), whose layouts read `reads`.
     fn counted(reads: Reads, fails: bool) -> StoreRun {
         let keys = vec![("a".into(), 10), ("b".into(), 20)];
-        StoreRun::build(StoreFormat::Nrrd, keys, 1, Chunking::default(), &Limits::default(), reads, &|ir, _, _| Ok(Box::new(Counts(Some(ir), fails)))).unwrap()
+        let reader = crate::run::reader::Reader::store(&keys, &Limits::default());
+        StoreRun::build(StoreFormat::Nrrd, keys, 1, Chunking::default(), reader, reads, &|ir, _, _| Ok(Box::new(Counts(Some(ir), fails)))).unwrap()
     }
 
     /// Once the parser is done, the run reads what the layouts ask by virtual offset, each range

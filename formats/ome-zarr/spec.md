@@ -677,12 +677,16 @@ the Zarr v2 profile ([zarr2.md](../zarr2/spec.md#part-2-the-profile), [zarr2.md 
 ## 11. OME-Zarr profile
 
 The profile was chosen because the store's root has a `.zarray` or a
-`.zgroup` and the store declares OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)). The store is read
-as [zarr2.md §7](../zarr2/spec.md#7-zarr-v2-profile) reads it, integer literals included: its node documents in one
-round; then each document the test of OME-NGFF 0.4 names that the round did not read (one
-inside an array, say), one round each, a document the test cannot parse rejecting the input,
-and one that cannot be read failing the zarrifier, as in [zarr2.md §7.2](../zarr2/spec.md#72-chunks-and-other-objects).
-The choice between this profile and [zarr2.md §7](../zarr2/spec.md#7-zarr-v2-profile) reads the same rounds.
+`.zgroup` and the store declares OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)): that test is this
+profile's detector, made before the store is read, and the documents it read are not read again.
+The store is read as [zarr2.md §7](../zarr2/spec.md#7-zarr-v2-profile) reads it, integer literals included: its node
+documents in one round. Then the test is made again: each document it names that neither the
+round nor the detector read (one inside an array, say, of a store named as this profile's input,
+[spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)) is read in a round of its own, a document the
+test cannot parse rejects the input, one that cannot be read fails the zarrifier, as in
+[zarr2.md §7.2](../zarr2/spec.md#72-chunks-and-other-objects), and a store it does not find OME-NGFF 0.4 in is rejected:
+`not an OME-Zarr 0.4 store: the Zarr v2 store format found no OME-NGFF 0.4 image, plate or
+bioformats2raw layout at its root`.
 
 ### 11.1 Rejection
 

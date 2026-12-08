@@ -202,7 +202,13 @@ bytes read before it; and its registry entry (`formats/<name>/profile.json`) the
 precedence in order of the profiles' names, and the first that matches chooses the profile: a
 profile whose files are also another's precedes it (NDPI's and QPTIFF's detectors precede TIFF's
 signature). A detector that needs more than 16 rounds of reads in all is not cheap: the file is
-rejected, and may be read by naming its profile ([§1.7](#17-named-inputs-and-layouts)). When none
+rejected, and may be read by naming its profile ([§1.7](#17-named-inputs-and-layouts)). What the
+choice reads past what the host holds already is read within the caller's limits `requests` and
+`bytes_read` ([§1.10](#110-limits)), each range a request, and counts toward the chosen profile's
+run's, whose parser is given those bytes without reading them again: a read past either limit
+refuses the file, naming it, before it is made. A profile that reads the file with the files
+beside it ([§1.8](#18-files-read-as-stores)) starts its run afresh: what the choice read counts
+toward no run's. When none
 matches, the same is done with the late signatures of those documents that state one, tests on
 `L`, the file's first `min(65600, size)` bytes. A host that reads no further than a signature needs reads `H` first, and
 `L` only then. A file that no signature matches, and whose first bytes are a gzip member's
@@ -212,8 +218,9 @@ same order. Any other file that no signature or detector matches is rejected.
 A file profile whose `sniff` is null has neither: the reading of another profile, its registry
 entry's `chosen_by`, chooses it (the HDF5 profile's chooses IMS and H5J). A profile with a
 detector may name a `chosen_by` too, the profile whose reading it refines (TIFF's, for NDPI and
-QPTIFF), which then does not choose it. A store profile is chosen the same way when no root keys
-choose it: the Zarr v2 profile's run chooses OME-Zarr ([§1.4](#14-store-inputs)). The precedences, rendered from the registry, by
+QPTIFF), which then does not choose it. A store's profile is chosen before it is read too, by its
+root keys and then by the detectors of the specializations of the profile they choose (OME-Zarr's,
+of Zarr v2: [§1.4](#14-store-inputs)). The precedences, rendered from the registry, by
 profile name:
 
 <!-- profiles:sniff-table -->
@@ -348,7 +355,8 @@ the root (the empty path) and every `d` such that some key starts with
 is rejected, with the message `budget: more than 16777216 objects (limit "objects")`, a limit the
 caller sets ([§1.10](#110-limits)).
 
-**Choosing the profile.** The keys at the root (keys without a `/`)
+**Choosing the profile.** The store's profile is chosen before it is read, and apart from that
+reading, as a file's is ([§1.2](#12-input)). The keys at the root (keys without a `/`)
 decide, by the first row that matches:
 
 | root keys | |
@@ -362,9 +370,17 @@ decide, by the first row that matches:
 | none of these, and a key at any depth that ends in `.dcm` | DICOM profile ([dicom.md §9](../formats/dicom/spec.md#9-the-store-form)), store form, in the Python binding alone: other implementations reject such a store |
 | anything else, including an empty store | rejected |
 
-**Declaring OME-NGFF 0.4.** The test reads at most three documents, by
-[§1.6](#16-json-documents), in this order; a document that [§1.6](#16-json-documents) rejects rejects the input. In
-it, a **relative path** is a string of one or more segments separated by
+**Declaring OME-NGFF 0.4.** The test is OME-Zarr's detector, made before the store is read. It
+reads at most three documents, by [§1.6](#16-json-documents), in this order, within the
+caller's limits ([§1.10](#110-limits)) as the profile's run reads, whose reads they count toward: a
+document or a read past one of them refuses the store, naming the limit. A document that
+[§1.6](#16-json-documents) rejects fails the choice: no profile is chosen, and the input is
+rejected with that document's message followed by `: the profile could not be chosen: name the
+input's profile`. Such a store is read only when its profile is named
+([§1.7](#17-named-inputs-and-layouts)): named as `zarr2`, it is read by the Zarr v2 profile, which
+rejects that document if it reads it; named as `ome-zarr`, it is tested again once read, and such a
+document rejects it.
+In it, a **relative path** is a string of one or more segments separated by
 `/`, none of them empty, `.` or `..`; the **attributes** of a path `p` are
 read only if the store has both objects `p/.zgroup` and `p/.zattrs`
 (`.zgroup` and `.zattrs` for the root), and are then the document
@@ -972,8 +988,8 @@ refkv's own limits have plain names:
 | `manifest` | the manifest's bytes beyond the chunk map's ([stored-array.md §4.3](stored-array.md#43-the-manifest)), which a host asks an IR for | `2^26 + 16 × Z` |
 | `arrays` | the arrays table's bytes ([stored-array.md §4.4](stored-array.md#44-the-arrays-table)), which a host asks an IR for | `2^26 + 16 × Z` |
 | `files` | the files a run probes beside the named one ([§1.9](#19-sources-beside-the-input), **Bounds**) | `2^16` |
-| `requests` | a run's requests | a file: `2^20 + floor(Z / 64)`; a store: `2^20 + 4 × o` |
-| `bytes_read` | the bytes a run's requests read | `2^24 + 2 × Z` |
+| `requests` | a run's requests, those choosing its profile made included ([§1.2](#12-input), [§1.4](#14-store-inputs)) | a file: `2^20 + floor(Z / 64)`; a store: `2^20 + 4 × o` |
+| `bytes_read` | the bytes those requests read | `2^24 + 2 × Z` |
 | `json_bytes` | the bytes of a JSON document a store's profile reads ([§1.6](#16-json-documents)) | `2^24` |
 | `json_depth` | how deep the arrays and objects of such a document nest | `256` |
 

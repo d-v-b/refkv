@@ -258,6 +258,7 @@ fn ignored_keys_are_refkv_source_metadata() {
     let objects = image("", &["0"]);
     let keys: Vec<(String, u64)> = objects.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
     let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
+    r.refinement("ome-zarr").unwrap();
     r.ignore(vec!["z/./a".into(), "donn\u{e9}es/./x".into()], Vec::new()).unwrap();
     let bytes: Vec<&[u8]> = objects.iter().map(|o| o.1.as_slice()).collect();
     drive(&mut r, &bytes).unwrap();
@@ -271,7 +272,7 @@ fn ignored_keys_are_refkv_source_metadata() {
 #[test]
 fn probe_a_document_the_test_reads_outside_the_batch() {
     // the plate's first well lies inside an array (`A`), so its `.zattrs` is no node document:
-    // the test of OME-NGFF 0.4 reads it in a round of its own
+    // the detector reads it, and a run named ome-zarr reads it in a round of its own
     let base = |well: &[u8]| -> Vec<(String, Vec<u8>)> {
         let mut o = vec![doc(".zgroup", serde_json::json!({"zarr_format": 2})), doc(".zattrs", serde_json::json!({
             "bioformats2raw.layout": 3, "plate": {"wells": [{"path": "A/1"}]}}))];
@@ -287,28 +288,61 @@ fn probe_a_document_the_test_reads_outside_the_batch() {
         k.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
         k
     };
-    // a well with no images: not OME-NGFF 0.4, Zarr v2's, after two rounds
+    // a well with no images: not OME-NGFF 0.4, so Zarr v2's, its run seeded with the root's
+    // `.zattrs` and the well's, which the detector read, and one batch of its own; four objects
+    // read in all (the `.zgroup` inside the array is no node's)
     let o = base(br#"{"well": {"images": []}}"#);
     let listing = keys(&o);
     let bytes = |k: usize| o.iter().find(|x| x.0 == listing[k].0).unwrap().1.clone();
     let (_, _, stats, _) = run_store(StoreFormat::Zarr2, listing.clone(), &bytes).unwrap();
-    assert_eq!(stats["batches"], 2);
+    assert_eq!((stats["batches"].as_u64(), stats["objects"].as_u64()), (Some(1), Some(4)));
     assert_eq!(output_of(&o).0.unwrap().summary["format"], "zarr2");
-    // a document the test cannot parse rejects the store
+    // a document the detector cannot parse fails the choice: unnamed, the store is rejected, to be
+    // named; named Zarr v2, it is Zarr v2's, which reads no document inside an array; named
+    // ome-zarr, the run reads it in a round of its own, and rejects the store
     let o = base(b"{not json");
-    assert!(output_of(&o).0.err().unwrap().starts_with("A/1/.zattrs: invalid JSON"));
+    let e = output_of(&o).0.err().unwrap();
+    assert!(e.starts_with("A/1/.zattrs: invalid JSON") && e.ends_with("name the input's profile"), "{e}");
+    let listing = keys(&o);
+    let objects: Vec<Vec<u8>> = listing.iter().map(|(k, _)| o.iter().find(|x| &x.0 == k).unwrap().1.clone()).collect();
+    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, listing.clone(), 4).unwrap();
+    r.named().unwrap();
+    drive(&mut r, &objects).unwrap();
+    assert_eq!(r.profile(), "zarr2");
+    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, listing.clone(), 4).unwrap();
+    r.refinement("ome-zarr").unwrap();
+    let e = drive(&mut r, &objects).err().unwrap().to_string();
+    assert!(e.starts_with("A/1/.zattrs: invalid JSON"), "{e}");
 }
 
 #[test]
-fn a_run_names_the_profile_it_decided() {
-    // before its batch a Zarr v2 run is zarr2's; after it, OME-Zarr's when the root declares 0.4
+fn a_run_is_the_profile_it_is_named() {
+    // a Zarr v2 run is zarr2's, whatever its root declares, unless it names OME-Zarr: it is then
+    // OME-Zarr's from its start
     let objects = image("", &["0"]);
     let keys: Vec<(String, u64)> = objects.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
-    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
-    assert_eq!(r.profile(), "zarr2");
     let bytes: Vec<&[u8]> = objects.iter().map(|o| o.1.as_slice()).collect();
-    drive(&mut r, &bytes).unwrap();
-    assert_eq!(r.profile(), "ome-zarr");
+    for named in [None, Some("ome-zarr")] {
+        let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, keys.clone(), 4).unwrap();
+        if let Some(p) = named {
+            r.refinement(p).unwrap();
+        }
+        let want = named.unwrap_or("zarr2");
+        assert_eq!(r.profile(), want);
+        drive(&mut r, &bytes).unwrap();
+        assert_eq!(r.profile(), want);
+    }
+}
+
+#[test]
+fn a_run_named_ome_zarr_rejects_a_store_that_declares_no_ome_ngff_0_4() {
+    let objects = vec![doc(".zgroup", serde_json::json!({"zarr_format": 2})), doc(".zattrs", serde_json::json!({}))];
+    let keys: Vec<(String, u64)> = objects.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
+    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
+    r.refinement("ome-zarr").unwrap();
+    let bytes: Vec<&[u8]> = objects.iter().map(|o| o.1.as_slice()).collect();
+    let e = drive(&mut r, &bytes).err().unwrap().to_string();
+    assert!(e.starts_with("not an OME-Zarr 0.4 store"), "{e}");
 }
 
 #[test]

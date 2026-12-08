@@ -16,14 +16,15 @@
 //! cannot present, below a root group, is left out and recorded instead (§3.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>).
 //!
-//! After the batch it asks its refinements (`refine.rs`: the profiles whose registry `chosen_by`
-//! is `zarr2`, such as OME-Zarr, whose root declares OME-NGFF 0.4, spec/zarrify.md §1.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) in turn whether the
-//! store is theirs, reading the documents each test names and the batch did not (one batch
-//! each). A store one claims is that profile's ([`StoreParser::chosen`]), and the description's
-//! `profile` names it: refkv's plan asks that profile's projection for its layer (through
-//! `crate::project::zarr2::layer`), which checks the store and gives what the projection writes in
-//! place of the Zarr v2 convention's.
+//! A store is Zarr v2's unless its run names a refinement (`refine.rs`: the profiles whose registry
+//! `chosen_by` is `zarr2`, such as OME-Zarr, whose root declares OME-NGFF 0.4, spec/zarrify.md
+//! §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which the
+//! store chooser chooses by the refinement's test before any parser ([`Store::detect`]). After the
+//! batch a run that names one runs its test, reading the documents it names and the batch did not
+//! (one batch each), and rejects a store it does not claim; the store is then that profile's
+//! ([`StoreParser::chosen`]), and the description's `profile` names it: refkv's plan asks that
+//! profile's projection for its layer (through `crate::project::zarr2::layer`), which checks the
+//! store and gives what the projection writes in place of the Zarr v2 convention's.
 
 use crate::error::Error;
 
@@ -73,11 +74,10 @@ pub struct Zarr2 {
     docs: Vec<usize>,
     asked: bool,
     got: HashMap<usize, Vec<u8>>,
-    /// the refinement whose test runs next (its index in `REFINEMENTS`), until one claims the store
-    testing: usize,
-    /// the refinement that claimed the store (its index in `REFINEMENTS`), once decided: None
-    /// within for a store none claims, Zarr v2's own
-    refined: Option<Option<usize>>,
+    /// the refinement the run names (its index in `REFINEMENTS`), whose test runs after the batch
+    naming: Option<usize>,
+    /// the refinement whose test claimed the store (its index in `REFINEMENTS`): None for Zarr v2's
+    refined: Option<usize>,
     /// the documents the refinements' tests read, parsed
     tested: HashMap<usize, Res<Jv>>,
     /// the recorded ignored keys (`StoreParser::ignored`)
@@ -190,7 +190,7 @@ impl Zarr2 {
             }
         }
         Ok(Zarr2 { ir, objects, keys: keys.to_vec(), index, nodes, implicit, docs, asked: false, got: HashMap::new(),
-                   testing: 0, refined: None, tested: HashMap::new(), ignored: Vec::new(), within })
+                   naming: None, refined: None, tested: HashMap::new(), ignored: Vec::new(), within })
     }
 
     /// Whether the store is the refinement `r`'s (`Refine::claims`), or the document to read
@@ -254,16 +254,12 @@ impl StoreParser for Zarr2 {
             // every node's documents, which the listing names, in one batch
             return Ok(StoreStep::Read(self.docs.iter().map(|&k| (k, 0, self.keys[k].1)).collect()));
         }
-        // then whether a refinement claims the store, each in turn: the documents its test
-        // names that the batch did not read (one inside an array, say), one batch each
-        while self.refined.is_none() {
-            let Some(&(_, r)) = REFINEMENTS.get(self.testing) else {
-                self.refined = Some(None);
-                break;
-            };
-            match self.claims(r)? {
-                refine::Claim::Yes => self.refined = Some(Some(self.testing)),
-                refine::Claim::No => self.testing += 1,
+        // then, in a run that names a refinement, whether its test claims the store: the documents
+        // it names that the batch did not read (one inside an array, say), one batch each
+        if let Some(i) = self.naming.filter(|_| self.refined.is_none()) {
+            match self.claims(REFINEMENTS[i].1)? {
+                refine::Claim::Yes => self.refined = Some(i),
+                refine::Claim::No => return Err(REFINEMENTS[i].1.unclaimed()),
                 refine::Claim::Need(key) => {
                     let k = self.index[&key];
                     return Ok(StoreStep::Read(vec![(k, 0, self.keys[k].1)]));
@@ -274,14 +270,19 @@ impl StoreParser for Zarr2 {
     }
 
     fn chosen(&self) -> Option<&'static str> {
-        self.refined.flatten().map(|i| REFINEMENTS[i].0)
+        self.refined.map(|i| REFINEMENTS[i].0)
     }
 
-    /// A run of the Zarr v2 profile its caller named: no refinement's test runs, and the store is
-    /// Zarr v2's (formats/zarr2/spec.md, spec/zarrify.md §1.7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>).
-    fn named(&mut self) {
-        self.refined = Some(None);
+    /// A run that names the refinement `profile` (formats/zarr2/spec.md §7
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>,
+    /// spec/zarrify.md §1.7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):
+    /// after the batch its test runs, and a store it does not claim is rejected.
+    fn refinement(&mut self, profile: &str) -> Res<&'static str> {
+        let i = REFINEMENTS.iter().position(|(name, _)| *name == profile)
+            .ok_or_else(|| Error::internal(format!("{profile} is no refinement of zarr2")))?;
+        self.naming = Some(i);
+        Ok(REFINEMENTS[i].0)
     }
 
     fn feed(&mut self, object: usize, _offset: u64, data: &[u8]) {
@@ -297,7 +298,10 @@ impl StoreParser for Zarr2 {
     /// each node's documents as parsed, with none of the output's decisions, which the projection
     /// makes (`project/zarr2_nodes.rs`).
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
-        let refined = self.refined.ok_or_else(|| Error::internal("the parser is not done"))?;
+        if !self.asked || self.naming.is_some_and(|_| self.refined.is_none()) {
+            return Err(Error::internal("the parser is not done"));
+        }
+        let refined = self.refined;
         let mut nodes = Vec::new();
         // each document read (a listing index) and its top-level members' extents, which the IR
         // holds, in the order of the nodes, each node's own document first
@@ -385,5 +389,19 @@ impl crate::formats::Store for Store {
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys)
+    }
+
+    /// The refinements' tests, each in turn (`refine.rs`): the first to claim the store chooses its
+    /// profile, and a store none claims is Zarr v2's. A document a test needs but cannot read fails
+    /// the choice (its error), and is never taken for a store the test does not claim.
+    fn detect(&self, listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<Res<Jv>>) -> Res<crate::formats::Detected> {
+        for &(name, r) in REFINEMENTS {
+            match r.claims(listed, doc)? {
+                refine::Claim::Yes => return Ok(crate::formats::Detected::Refinement(name)),
+                refine::Claim::No => {}
+                refine::Claim::Need(key) => return Ok(crate::formats::Detected::Need(key)),
+            }
+        }
+        Ok(crate::formats::Detected::Own)
     }
 }

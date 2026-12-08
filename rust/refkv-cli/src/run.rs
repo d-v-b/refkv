@@ -63,18 +63,15 @@ fn env_number<T: std::str::FromStr>(name: &str) -> Result<Option<T>, Fail> {
     }
 }
 
-/// What choosing a file's profile read past the bytes that opened it: each range's offset, bytes
-/// and seconds.
-pub type Seeds = Vec<(u64, Vec<u8>, f64)>;
-
-/// A run of `fmt` over the transport, seeded with the bytes that opened it and with `seeds`, what
-/// choosing its profile read (`chosen`), counted as the run's own reads. `byte_cost`: seconds of
+/// The run of the profile `chooser` chose (`chosen`) over the transport, seeded with the bytes that
+/// opened it: it takes the chooser, counting what it read as its own reads and serving it with no
+/// request (`Run::chosen`). `byte_cost`: seconds of
 /// wall time a byte fetched costs the planner (default: the core's, 0.1 s per MB). For
 /// experiments, REFKV_AMPLIFICATION sets the amplification cap, REFKV_BYTE_COST the byte cost (in
 /// seconds per MB), REFKV_WHOLE_BELOW the size below which a file is read whole, and
 /// REFKV_MULTIRANGE=0 turns multi-range requests off.
-pub fn new_run(fmt: Format, t: &Transport, connections: Option<usize>, byte_cost: Option<f64>, seeds: Seeds) -> Result<Run, Fail> {
-    let mut run = Run::new(fmt, t.size(), t.remote(), concurrency(t, connections)?);
+pub fn new_run(chooser: refkv_core::run::choose::Chooser, t: &Transport, connections: Option<usize>, byte_cost: Option<f64>) -> Result<Run, Fail> {
+    let mut run = Run::chosen(chooser, t.remote(), concurrency(t, connections)?, Default::default()).map_err(Fail::from)?;
     run.planner.cap_override = env_number::<f64>("REFKV_AMPLIFICATION")?;
     if let Some(c) = byte_cost.or(env_number::<f64>("REFKV_BYTE_COST")?.map(|c| c * 1e-6)) {
         run.planner.byte_cost = c;
@@ -89,9 +86,6 @@ pub fn new_run(fmt: Format, t: &Transport, connections: Option<usize>, byte_cost
     if !head.is_empty() {
         run.planner.seed(0, head.to_vec());
         run.planner.observe(head.len() as u64, dt);
-    }
-    for (o, data, dt) in seeds {
-        run.planner.seed_read(o, data, dt).map_err(Fail::from)?;
     }
     Ok(run)
 }
@@ -114,24 +108,23 @@ pub fn drive(run: &mut Run, t: &Transport, conc: usize) -> Result<(), Fail> {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>) by the core's chooser
 /// (`refkv_core::run::choose::Chooser`), from the first bytes `t` holds already and what the
 /// chooser reads: the rest of the file's first `SNIFF` bytes, of its first `SNIFF_LATE` when no
-/// detector claims the file, and what the profiles' detectors read, which the profile's run is
-/// seeded with and counts as its own (`new_run`). None when no profile's detector claims the file.
-pub fn chosen(t: &Transport) -> Result<Option<(Format, Seeds)>, Fail> {
+/// detector claims the file, and what the profiles' detectors read: the profile, and the chooser,
+/// which the profile's run takes, counting those reads as its own (`new_run`). None when no
+/// profile's detector claims the file.
+pub fn chosen(t: &Transport) -> Result<Option<(Format, refkv_core::run::choose::Chooser)>, Fail> {
     use refkv_core::run::choose::{Choice, Chooser};
     let (held, _) = t.head();
     let mut c = Chooser::new(held.to_vec(), t.size());
-    let mut seeds = Seeds::new();
     loop {
         match c.step().map_err(Fail::from)? {
             Choice::Read(ranges) => {
                 for (o, n) in ranges {
                     let start = std::time::Instant::now();
                     let data = t.get(o, o + n)?;
-                    seeds.push((o, data.clone(), start.elapsed().as_secs_f64()));
-                    c.feed(o, data);
+                    c.feed(o, data, start.elapsed().as_secs_f64()).map_err(Fail::from)?;
                 }
             }
-            Choice::Chosen(f) => return Ok(Some((f, seeds))),
+            Choice::Chosen(f) => return Ok(Some((f, c))),
             Choice::None => return Ok(None),
         }
     }
@@ -161,9 +154,8 @@ pub enum Zarrified {
 /// `url` (default: `location`, or for a local file the path's URI reference), for ranges that
 /// will carry checksums when `checksums`.
 pub fn zarrify_file(location: &str, url: Option<&str>, t: &Transport, connections: Option<usize>, byte_cost: Option<f64>,
-                    checksums: bool, choice: (Format, Seeds)) -> Result<Zarrified, Fail> {
-    let (fmt, seeds) = choice;
-    let mut run = new_run(fmt, t, connections, byte_cost, seeds)?;
+                    checksums: bool, choice: (Format, refkv_core::run::choose::Chooser)) -> Result<Zarrified, Fail> {
+    let mut run = new_run(choice.1, t, connections, byte_cost)?;
     drive(&mut run, t, concurrency(t, connections)?)?;
     let fmt = run.format;
     if run.beside() {

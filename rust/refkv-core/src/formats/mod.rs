@@ -85,8 +85,9 @@ impl StoreFormat {
 
     /// The format a store's keys choose (spec/zarrify.md §1.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the first of
-    /// [`StoreFormat::CHOSEN`] whose keys the store has; None for a store none chooses. A Zarr v2
-    /// store's run finds out whether it is OME-Zarr's (its summary's `format`).
+    /// [`StoreFormat::CHOSEN`] whose keys the store has; None for a store none chooses. Its profile
+    /// is then the format's own or a refinement's whose detector claims the store
+    /// (`crate::run::choose::StoreChooser`): a Zarr v2 store is OME-Zarr's or not.
     pub fn choose<'a>(keys: impl IntoIterator<Item = &'a str>) -> Option<StoreFormat> {
         let keys: Vec<&str> = keys.into_iter().collect();
         let root: std::collections::HashSet<&str> = keys.iter().copied().filter(|k| !k.contains('/')).collect();
@@ -209,16 +210,41 @@ pub trait Store: Sync + 'static {
     /// The parser of the store whose listing's IR is `ir` (`objects[k]` the element of listed
     /// key `k`), whose `finish` gives a `Self::Description`.
     fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>;
+    /// The profile of a store whose keys chose the format ([`StoreFormat::choose`]): the format's
+    /// own, or one of its family's whose detector claims the store, or a document to read first
+    /// (`crate::run::choose::StoreChooser`). `listed(key)` says whether the listing has `key`, and
+    /// `doc(key)` is a document read (Err: it is not JSON, or could not be read), or None while it
+    /// is not read. A document the detector needs but cannot read is its error (Err), which fails the
+    /// choice: the store is rejected, to be read by naming its profile, never chosen as another
+    /// profile for it. A format whose family has no refinement with a detector gives its own.
+    fn detect(&self, _listed: &dyn Fn(&str) -> bool, _doc: &mut dyn FnMut(&str) -> Option<crate::ir::Res<crate::infra::json::Jv>>) -> crate::ir::Res<Detected> {
+        Ok(Detected::Own)
+    }
+}
+
+/// Where the detection of a store's profile stands ([`Store::detect`]).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Detected {
+    /// the store format's own profile
+    Own,
+    /// a refinement of the format, whose detector claims the store
+    Refinement(&'static str),
+    /// the key of a document to read first
+    Need(String),
 }
 
 /// A [`Store`] of any format, which `StoreFormat::store` gives.
 pub trait AnyStore: Sync {
     fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>;
+    fn detect(&self, listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<crate::ir::Res<crate::infra::json::Jv>>) -> crate::ir::Res<Detected>;
 }
 
 impl<P: Store> AnyStore for P {
     fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>> {
         Store::parser(self, ir, objects, keys)
+    }
+    fn detect(&self, listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<crate::ir::Res<crate::infra::json::Jv>>) -> crate::ir::Res<Detected> {
+        Store::detect(self, listed, doc)
     }
 }
 

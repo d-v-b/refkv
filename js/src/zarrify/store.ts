@@ -24,7 +24,8 @@ import { ir, latin1, rule, RuleError } from "./ir/wasm.ts";
  */
 export class StoreError extends Error {
   /** The store format that refused the input, once one was chosen (the Rust core's store run:
-   * `zarr2`, or `ome-zarr` once its 0.4 test passed); none for a rejection before that. */
+   * `zarr2`, or `ome-zarr` when the store chooser chose it or it was named); none for a rejection
+   * before that. */
   readonly format?: StoreProfile;
   constructor(message?: string, format?: StoreProfile) {
     super(message);

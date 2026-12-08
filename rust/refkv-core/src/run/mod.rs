@@ -4,6 +4,7 @@
 
 pub mod choose;
 pub mod plan;
+pub mod reader;
 pub mod seal;
 pub mod store;
 
@@ -51,6 +52,9 @@ pub struct Run {
     /// The parser's refusal of the caller's limits (a limit below what it spends at its start),
     /// given at the first poll
     refused: Option<Error>,
+    /// what the chooser that chose the run's profile read (`Run::chosen`), each (offset, bytes,
+    /// seconds), held for the planner at the first poll, after the bytes the host seeds before it
+    chooser_read: Vec<(u64, Vec<u8>, f64)>,
 }
 
 impl Run {
@@ -68,8 +72,26 @@ impl Run {
     /// `with_chunking`, for a caller that sets limits of the budget (`crate::limits`): each IR the
     /// parser builds has them, and a file that passes one is refused naming it.
     pub fn with_limits(format: Format, size: u64, remote: bool, concurrency: usize, chunking: Chunking, limits: &crate::limits::Limits) -> Self {
+        Self::reading(format, size, remote, concurrency, chunking, crate::run::reader::Reader::file(size, limits))
+    }
+
+    /// The run of the profile `chooser` chose (`crate::run::choose::Chooser`), within its limits:
+    /// it reads through the chooser's reader, so what the chooser read counts once toward the
+    /// limits `requests` and `bytes_read` and in the run's counts, and is served to the parser
+    /// without a request, as bytes the host seeds are (`Planner::seed`), each observed for the
+    /// cost model. The run is the host's as `with_chunking`'s is; an error when the chooser has
+    /// chosen no profile.
+    pub fn chosen(chooser: crate::run::choose::Chooser, remote: bool, concurrency: usize, chunking: Chunking) -> Res<Self> {
+        let (format, size, reader, read) =
+            chooser.into_chosen().ok_or_else(|| Error::internal("a run of a chooser that chose no profile"))?;
+        let mut run = Self::reading(format, size, remote, concurrency, chunking, reader);
+        run.chooser_read = read;
+        Ok(run)
+    }
+
+    fn reading(format: Format, size: u64, remote: bool, concurrency: usize, chunking: Chunking, reader: crate::run::reader::Reader) -> Self {
         let mut parser = format.file().parser(size);
-        let refused = parser.limits(limits).err();
+        let refused = parser.limits(reader.limits()).err();
         Run {
             format,
             parser: Some(parser),
@@ -78,13 +100,14 @@ impl Run {
             copied: Default::default(),
             deferred: false,
             projecting: false,
-            planner: Planner::limited(size, remote, concurrency, limits),
+            planner: Planner::reading(size, remote, concurrency, reader),
             whole: format.file().whole(),
             in_batch: false,
             done: false,
             beside: false,
             chunking,
             refused,
+            chooser_read: Vec::new(),
         }
     }
 
@@ -98,6 +121,10 @@ impl Run {
         if let Some(e) = self.refused.take() {
             self.done = true;
             return Err(e);
+        }
+        for (offset, data, seconds) in std::mem::take(&mut self.chooser_read) {
+            self.planner.observe(data.len() as u64, seconds);
+            self.planner.seed(offset, data);
         }
         loop {
             if self.done {

@@ -15,9 +15,10 @@ export interface IrExports {
   vz_sniff(head: number, n: number): bigint;
   vz_choose_new(head: number, n: number, size: bigint): number;
   vz_choose_step(c: number): bigint;
-  vz_choose_feed(c: number, offset: bigint, data: number, n: number): void;
+  vz_choose_feed(c: number, offset: bigint, data: number, n: number, seconds: number): bigint;
   vz_choose_free(c: number): void;
   vz_run_new(format: number, nf: number, size: bigint, remote: number, concurrency: number): bigint;
+  vz_run_chosen(c: number, remote: number, concurrency: number): bigint;
   vz_run_seed(p: number, offset: bigint, data: number, n: number): void;
   vz_run_observe(p: number, n: bigint, seconds: number): void;
   vz_run_multirange(p: number, v: number): void;
@@ -39,6 +40,12 @@ export interface IrExports {
   vz_store_output(p: number, url: number, n: number, flags: number): bigint;
   vz_failed(): number;
   vz_store_free(p: number): void;
+  vz_store_chosen(c: number, concurrency: number): bigint;
+  vz_store_choose_new(listing: number, nl: number): bigint;
+  vz_store_choose_step(c: number): bigint;
+  vz_store_choose_format(c: number): bigint;
+  vz_store_choose_feed(c: number, key: number, nk: number, data: number, n: number): bigint;
+  vz_store_choose_free(c: number): void;
   vz_free(p: number, n: number): void;
   vz_fits_tiles_decode(chunk: number, n: number, config: number, nc: number, shape: number, rank: number): bigint;
   vz_grib_decode(chunk: number, n: number, config: number, nc: number, shape: number, rank: number): bigint;

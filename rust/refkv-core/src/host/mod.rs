@@ -84,8 +84,8 @@ pub const MAX_REDIRECTS: u32 = 5;
 
 /// The store profile a store's keys choose (spec/zarrify.md §1.4
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), by the registry's
-/// `store_run.root_keys` (`StoreFormat::choose`), or Rejected. A Zarr v2 store's run finds out
-/// whether it is OME-Zarr's.
+/// `store_run.root_keys` (`StoreFormat::choose`), or Rejected: the store format whose run reads
+/// it, whose refinements' detectors then choose its profile (`crate::run::choose::StoreChooser`).
 pub fn choose_profile<'a>(keys: impl IntoIterator<Item = &'a str>) -> Result<&'static str, Fail> {
     crate::run::store::StoreFormat::choose(keys).map(|f| f.name()).map_or_else(|| rejected(crate::run::store::NOT_CHOSEN), Ok)
 }

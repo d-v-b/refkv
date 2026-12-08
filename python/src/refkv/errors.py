@@ -69,11 +69,12 @@ class RequestError(RefkvError):
 
 class Rejected(Exception):  # noqa: N818 (public name)
     """The input is not accepted by the profile (spec/zarrify.md §1.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>). `format`: the Rust
-    core's store format that refused it once a store run was started, or the profile that run
-    decided (`ome-zarr` once the 0.4 test passed) for a rejection of the output's checks; else
-    None. `reads`: what the file's run that refused it had read, where one did, its `requests` and
-    `bytes` (`refkv.host.runs.reads_of`), which a store form adds to its store's reads; else None."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>). `format`: the profile a store
+    run that refused it read the store as (its store format, or the refinement chosen or named:
+    `ome-zarr`), for a rejection by the run or by the output's checks; the store format the root keys
+    chose (`zarr2`), for a refusal while choosing the store's profile; else None. `reads`: what the
+    file's run that refused it had read, where one did, its `requests` and `bytes`
+    (`refkv.host.runs.reads_of`), which a store form adds to its store's reads; else None."""
 
     def __init__(self, *args: object, format: str | None = None) -> None:  # noqa: A002 (the public keyword)
         super().__init__(*args)

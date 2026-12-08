@@ -44,28 +44,50 @@ export class NamesSiblings extends Error {
   }
 }
 
-/** Bytes read before a run, which it is seeded with: what choosing its profile read (`irChoose`
- * in ../index.ts), at `offset`. Their timing is not observed, and they are not counted in the
- * summary's `planner` counts, unlike in the Python and CLI hosts: a read may have come from a
- * cache. */
-export interface Seed {
-  offset: number;
-  data: Uint8Array;
+/** The core's chooser that chose a file's profile (`irChoose` in ../index.ts), which the run of
+ * that profile takes (`zarrifyIr`'s `chosen`): what it read is served to the parser with no
+ * request, and counts once in the summary's `planner` counts, as in the Python and CLI hosts (its
+ * reads untimed: one may have come from a cache). `free` drops it, unless a run took it. */
+export class ChosenFile {
+  readonly format: IrFormat;
+  #w: IrExports;
+  #c: number | undefined;
+  constructor(w: IrExports, format: IrFormat, c: number) {
+    this.#w = w;
+    this.format = format;
+    this.#c = c;
+  }
+  /** The chooser, for the run that takes it (`vz_run_chosen` consumes it). */
+  take(): number {
+    const c = this.#c;
+    if (c === undefined) throw new Error("the chooser was taken");
+    this.#c = undefined;
+    return c;
+  }
+  /** Drops the chooser, unless a run took it. */
+  free(): void {
+    if (this.#c !== undefined) this.#w.vz_choose_free(this.#c);
+    this.#c = undefined;
+  }
 }
 
 /** Zarrifies `source` (the file at `url`) as `format`, whose parser rejects a file that is not
- * its profile's, the run seeded with `options.seeds`; the output's format is the run's (an HDF5
- * file the core finds to be IMS is "ims"). A file the core refuses is an ImageError; a source
- * that cannot be read, its own error. */
+ * its profile's, the run taking `options.chosen`, the chooser that chose `format`; the output's
+ * format is the run's (an HDF5 file the core finds to be IMS is "ims"). A file the core refuses
+ * is an ImageError; a source that cannot be read, its own error. */
 export async function zarrifyIr(
   format: IrFormat,
   url: string,
   source: RangeSource,
-  options: { checksums?: boolean; signal?: AbortSignal; seeds?: Seed[] } = {},
+  options: { checksums?: boolean; signal?: AbortSignal; chosen?: ChosenFile } = {},
 ): Promise<IrOutput> {
   const w = await ir();
   const f = utf8.encode(format);
-  const made = Number(w.vz_run_new(put(w, f), f.length, BigInt(source.size), source.remote ? 1 : 0, source.concurrency));
+  const chosen = options.chosen;
+  if (chosen !== undefined && chosen.format !== format) throw new Error(`a run of ${format} given the chooser of ${chosen.format}`);
+  const made = chosen !== undefined
+    ? Number(w.vz_run_chosen(chosen.take(), source.remote ? 1 : 0, source.concurrency))
+    : Number(w.vz_run_new(put(w, f), f.length, BigInt(source.size), source.remote ? 1 : 0, source.concurrency));
   if (made < 0) throw rejection(w, made);
   const p = made;
   let live = true;
@@ -78,7 +100,6 @@ export async function zarrifyIr(
       w.vz_run_seed(p, BigInt(head.offset), put(w, head.data), head.data.length);
       w.vz_run_observe(p, BigInt(head.data.length), head.seconds);
     }
-    for (const s of options.seeds ?? []) w.vz_run_seed(p, BigInt(s.offset), put(w, s.data), s.data.length);
     for (;;) {
       options.signal?.throwIfAborted();
       const r = Number(w.vz_run_poll(p));
