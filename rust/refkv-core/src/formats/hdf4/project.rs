@@ -275,7 +275,8 @@ impl Doc<'_> {
             described["endian"] = json!("little");
         }
         a.described = described;
-        if isize * nvert > self.limit("attribute_bytes") {
+        // an output rule: the parser reads the records within the budget `hdf4.attribute_bytes`
+        if isize * nvert > self.limit("presented_attribute_bytes") {
             a.value = Err("budget");
             return a;
         }

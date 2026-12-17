@@ -81,17 +81,17 @@ pub struct ChannelPlan {
 /// description's channels and the padding `/Channels` gives, each channel's MP4 file's codings under
 /// the MP4 rules `mp4` (bound to the caller's limits). `chunking` gives `chunk_frames`, and no
 /// reason.
-fn channels(described: &[Channel], nodes: &[J], pad: &crate::error::Res<(u64, u64)>, chunking: &Chunking, mp4: &Bound) -> Vec<ChannelPlan> {
+fn channels(described: &[Channel], nodes: &[J], pad: &crate::error::Res<(u64, u64)>, chunking: &Chunking, mp4: &Bound) -> crate::error::Res<Vec<ChannelPlan>> {
     let attributes: HashMap<&str, &J> = nodes.iter().filter_map(|n| Some((n["path"].as_str()?, &n["attributes"]))).collect();
     described.iter().filter_map(|c| Some((c, (*attributes.get(c.path.as_str())?).clone()))).map(|(c, attributes)| {
-        let (reason, presented) = match coded(c, pad, mp4) {
+        let (reason, presented) = match coded(c, pad, mp4)? {
             Err(r) => (Some(r), None),
             Ok((d, t, coding)) => (None, Some(Presented {
                 brand: d.brand.clone(), timescale: d.timescale, duration: d.duration, chunk_frames: chunking.chunk_frames.max(1) as u64,
                 track: t.clone(), coding,
             })),
         };
-        ChannelPlan { name: c.name.clone(), path: c.path.clone(), offset: c.offset, length: c.length, attributes, reason, presented }
+        Ok(ChannelPlan { name: c.name.clone(), path: c.path.clone(), offset: c.offset, length: c.length, attributes, reason, presented })
     }).collect()
 }
 
@@ -122,7 +122,7 @@ pub fn plan_of(description: &File, nodes: &[J], chunking: &Chunking, limits: &Li
     Ok(Plan {
         root: attributes(nodes, "").clone(),
         channels_attributes: group.clone(),
-        channels: channels(described, nodes, &pad, chunking, &crate::rules::bound("mp4", limits)),
+        channels: channels(described, nodes, &pad, chunking, &crate::rules::bound("mp4", limits))?,
         pad: pad.ok(),
     })
 }

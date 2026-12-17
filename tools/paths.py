@@ -101,6 +101,7 @@ TEMPLATES: dict[str, str] = {
     "tests": "formats/{p}/tests",  # its Python tests, test_<m>.py and test_<m>_*.py, and their helpers
     "cases": "formats/{p}/tests/cases.json",  # its inputs of the example layout's test (test_example_bare.py)
     "budgets": "formats/{p}/tests/budgets.json",  # its inputs read past a limit (python/tests/ir/test_*budget*.py)
+    "budget_inputs": "formats/{p}/tests/{m}_budget_inputs.py",  # the builders of the inputs budgets.json names (`make`)
     "core": "rust/refkv-core/src/formats/{m}",  # mod.rs, project.rs and the format's other modules
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "source_model_doc": "formats/{p}/source-model.md",  # the source model's prose (not a page of the site)
@@ -169,6 +170,7 @@ class Format:
     tests: Path
     cases: Path
     budgets: Path
+    budget_inputs: Path
     core: Path
     source_model: Path
     source_model_doc: Path

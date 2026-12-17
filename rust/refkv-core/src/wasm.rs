@@ -132,10 +132,15 @@ fn finish_out(r: crate::error::Res<crate::parse::AnyParsed>) -> i64 {
     // the description as JSON, with the parser's counts among its members, as the harness reads it
     match r.and_then(crate::parsed::Parsed::into_json) {
         Ok((ir, description)) => {
+            // a check past a budget is the budget's error, not a check that fails
+            let check = match crate::ir::check::check(&ir) {
+                Err(e) if e.limit().is_some() => return err_out(e),
+                checked => checked.is_ok(),
+            };
             let out = serde_json::json!({
                 "elements": ir.len(),
                 "runs": ir.runs.len(),
-                "check": crate::ir::check::check(&ir).is_ok(),
+                "check": check,
                 "digest": format!("{:016x}", ir.digest()),
                 "description": description,
             });

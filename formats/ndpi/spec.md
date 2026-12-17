@@ -114,8 +114,10 @@ The layout uses these tags, besides ImageWidth (256), ImageLength (257), BitsPer
 | 65324, 65325 | OffsetHighBytes, ByteCountHighBytes | array | integer | absent |
 
 The **acquisition tags** are read too, but are not checked like the table's: each is read
-only when its field type is the one given, its value lies within the file, and (for
-Fluorescence) its count is at most 1024. Otherwise it is treated as absent. They never
+only when its field type is the one given and its value lies within the file, whatever its
+length: its bytes count towards the run's `bytes_read`
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) like any other read. Otherwise it is
+treated as absent. They never
 reject the input. The names are tifffile's; the meanings are Bio-Formats'.
 
 | tag | name | field type | what |
@@ -437,10 +439,11 @@ tag 65459's `RGB\0` is 4 bytes out of line, past 4 GiB) and as
 [tifffile](https://github.com/cgohlke/tifffile) reads NDPI. Only the main
 chain is read for the layout: an NDPI's SubIFDs, like the IFDs of its other
 pointer tags, are read in this layout for the IR only, and
-never reject the input
+never reject the input but past the budgets `ndpi.max_depth` and `ndpi.max_tries`
 ([formats/ndpi/source-model.md](source-model.md#which-ifds)). The limits and checks
 of [tiff.md §7.1](../tiff/spec.md#71-reading) apply (its 100000 IFDs being the budget
-`ndpi.max_ifds` of [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), with these values read ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**): the
+`ndpi.max_ifds`, its depth 4 `ndpi.max_depth` and its 10000 offsets tried `ndpi.max_tries`, of
+[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), with these values read ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**): the
 Magnification of every main-chain IFD, and every tag of the table of each
 image ([the convention §3](#3-levels)); of a
 scalar tag, its first value, of McuStarts, McuStartsHighBytes,
@@ -466,9 +469,15 @@ markers of the shortest JPEG stream.
 
 - **Without McuStarts,** the level is one chunk, the whole image (chunk
   shape `[3, H, W]`). Its **frame header** is read from the first bytes of
-  `S`: `min(len(S), 1024)` of them, then, while the header continues past
-  the `n` bytes read and the `k` bytes it needs are at most
-  `c = min(len(S), 2^20)`, `min(c, max(k, 2 × n))` of them. The frame
+  `S`: `min(len(S), 1024, M)` of them, then, while the header continues past
+  the `n` bytes read and the `k` bytes it needs are at most `len(S)`,
+  `min(len(S), M, max(k, 2 × n))` of them, where `M` is the budget
+  `ndpi.max_frame_read`, 2^20 (1048576) by default
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a header that
+  needs more than `M` bytes, within `S`, refuses the input with a budget error
+  naming it (`budget: the JPEG frame header of the NDPI strip at <offset>
+  continues past the 1048576 bytes read for it (limit "ndpi.max_frame_read")`
+  at the default). The frame
   header is the first SOF0 (`C0`) segment when `S` starts with SOI
   (`FF D8`), then, after any `FF` fill bytes, each marker `FF xx` has a
   2-byte length of at least 2, every segment before the SOF0 is one of
@@ -476,9 +485,9 @@ markers of the shortest JPEG stream.
   `C8`, `CC`, `DB` to `DF`, `E0` to `FD`, `FE`), and the SOF0 segment is
   `10 + 3 × Nf` bytes long with `Nf ≥ 1` components and sampling factors
   whose largest horizontal and vertical are above 0. Otherwise (another
-  marker first, such as SOS or another SOFn; a header past `c` bytes; a
+  marker first, such as SOS or another SOFn; a header past `len(S)` bytes; a
   malformed segment) the strip has no frame header to read, and the chunk
-  is the single range of `S`: this reading never rejects the input. With a frame header of the level's
+  is the single range of `S`: this reading rejects the input only past the budget. With a frame header of the level's
   size, the chunk is the single range of `S` too. With one of another size
   ([the convention §4](#4-the-image), **Chunks of a JPEG level**), when the level's size
   needs the same MCU rows and columns, the chunk is three parts: the range
@@ -580,8 +589,8 @@ read.
 byte count is above 0. Its **header** is read from the first bytes of `S`:
 `min(len(S), 1024, M)` of them, then, while the header continues past the `n`
 bytes read and the `k` bytes it needs are at most `c = min(len(S), M)`,
-`min(c, max(k, 2 × n))` of them, where `M` is 2^16 (65536), or the budget `ndpi.max_stream_read`
-where the caller's is lower ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). The header is the container of
+`min(c, max(k, 2 × n))` of them, where `M` is the budget `ndpi.max_stream_read`, 2^16 (65536) by
+default ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). The header is the container of
 [the CZI profile §7.4](../czi/spec.md#74-codec-headers), **JPEG XR**: `S` starts
 with `49 49 BC 01`, the `u32` at byte 4 is the offset of the image
 directory, and of its first entries with tags `BC01` (PixelFormat),
@@ -594,11 +603,9 @@ has no first stream, when the header is not there to read (another start, a
 missing or malformed entry, or bytes past `len(S)`), when its pixel format is
 another, or is not the first image's, and when its ImageWidth and ImageHeight are not
 TileWidth and TileLength (tiled) or `W` and `H` (one strip). A header that continues past `c`
-bytes, within `S`, refuses the input: with a budget error naming `ndpi.max_stream_read` where the
-caller's budget is below 65536, stating it (`budget: an NDPI level's JPEG XR stream's container
-header continues past the 1024 bytes read for it (limit "ndpi.max_stream_read")` at 1024), and
-otherwise as `an NDPI level's JPEG XR stream's container header continues past the 65536 bytes
-read for it`; a budget above 65536 reads no further.
+bytes, within `S`, refuses the input with a budget error naming `ndpi.max_stream_read`, stating it
+(`budget: an NDPI level's JPEG XR stream's container header continues past the 65536 bytes read for
+it (limit "ndpi.max_stream_read")` at the default).
 
 **Chunks of a JPEG XR level.** Chunk `<level>/c/0/<row>/<column>` (with `<k>/` before `<row>` when
 there is a `z` axis) is the single range of tile `j = row × ceil(W / TileWidth) + column`, or, for a level
@@ -638,7 +645,7 @@ An IFD whose Magnification is above 0, an image, also has:
 | `elements` | the IR's elements of McuStarts and McuStartsHighBytes: each `value`, `type` and `high` (its high word's element, where its value has it), or null |
 | `focal_offset` | tag 65424's first value in nanometers, where of its field types, within the file and at most 2^53 - 1 from 0; else null |
 | `acquisition` | its acquisition tags as [§5](#5-source-metadata) writes them, by name |
-| `jpegxr` | of a JPEG XR image: `first`, its first stream's `[offset, length]` (its strip, or its first tile of a byte or more), and `header`, its `pixel_format` (hexadecimal), `width` and `height`, or null where it does not read; and `past_limit`, true, only where the header continues past the 65536 bytes read for it (**JPEG XR streams**) |
+| `jpegxr` | of a JPEG XR image: `first`, its first stream's `[offset, length]` (its strip, or its first tile of a byte or more), and `header`, its `pixel_format` (hexadecimal), `width` and `height`, or null where it does not read (**JPEG XR streams**) |
 | `jpeg_header` | of a JPEG strip McuStarts locates: its bytes before the first interval, in base64, or null where outside the strip or the file |
 | `jpeg_frame` | of a JPEG strip without McuStarts: its frame header's `at`, `height`, `width`, `mcu_width` and `mcu_height`, or null where none is found |
 

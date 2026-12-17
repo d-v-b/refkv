@@ -10,6 +10,7 @@
 //! lie in an order no order of the axes gives) and the array has no grid.
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, Stored, StoredArray};
+use crate::error::Error;
 use crate::ir::{Ir, Res, DATA};
 use std::collections::HashMap;
 
@@ -118,11 +119,14 @@ fn block_data(ir: &Ir) -> HashMap<u64, (u32, u64)> {
 
 /// The descriptions of the images that have a stored array, in their order, keyed by `key` with
 /// their indexes among these (from 0, with no gap, whatever images have none); their one chain, of
-/// samples stored as they are; and their rows. `limit` is the chunk map's, of the file
-/// (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>):
-/// an image whose rows alone would pass it keeps none there, so they are not built here either.
-pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u64) -> Res<Stored> {
+/// samples stored as they are; and their rows. Rows past what remains of the chunk map's limit
+/// `rows` (spec/stored-array.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>) are never made: the
+/// source is refused naming it.
+pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)]) -> Res<Stored> {
     let blocks = block_data(ir);
+    let mut room = ir.budget.as_ref().map_or(u64::MAX as u128, |b| b.rows_left() as u128);
+    let over = || ir.budget.as_ref().map_or_else(|| Error::over("rows", "more than 2^64 - 1 chunk map entries"), crate::ir::Budget::over_rows);
     let mut arrays = Vec::with_capacity(images.len());
     let mut map = ChunkMap::default();
     for (a, (_, im)) in images.iter().enumerate() {
@@ -140,7 +144,12 @@ pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u
             // the farthest unit's end: within the block, as the parser checked of the image
             let base = im.start as u128 + first as u128;
             let end = base + outer_axes.iter().map(|a| at(a, a.n - 1)).sum::<u128>() + bytes as u128;
-            if count.saturating_mul(1 + rank as u128) <= limit as u128 && end <= held as u128 {
+            if end <= held as u128 {
+                let weight = count.saturating_mul(1 + rank as u128);
+                if weight > room {
+                    return Err(over());
+                }
+                room -= weight;
                 let mut index = vec![0u64; outer];
                 for _ in 0..count as u64 {
                     let offset = (base + outer_axes.iter().zip(&index).map(|(a, &i)| at(a, i)).sum::<u128>()) as u64;

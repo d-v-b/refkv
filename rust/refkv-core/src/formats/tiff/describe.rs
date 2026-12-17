@@ -43,18 +43,15 @@ impl Tiff {
     /// The short last strips of the tree's IFDs in LZW strips, each cut where its rows end and
     /// continued with zero rows to RowsPerStrip rows (`lzw::scan`, `lzw::tail`): for each IFD in
     /// strips of compression 5 whose last strip of a sample plane holds fewer rows than the others,
-    /// that strip, read to at most 3 × its decoded size + 64 bytes. A strip whose zeros would
-    /// pass `MAX_PADDING`, whose read would pass `MAX_TAIL_READ`, of no bytes or outside the file
-    /// is left out, and so are the strips past the file's size in reads, in tree order; one within
-    /// them past the caller's lower budget `max_padding` or `max_tail_read` refuses the input with
-    /// a budget error. Asks for the bytes not read yet.
+    /// that strip, read to at most 3 × its decoded size + 64 bytes. A strip of no bytes or outside
+    /// the file is left out; one whose zeros pass the budget `max_padding`, or whose read passes
+    /// the budget `max_tail_read`, refuses the input with a budget error. Asks for the bytes not
+    /// read yet.
     fn lzw_tails(&self, tree: &[usize], vals: &HashMap<usize, Vals>) -> Got<Vec<d::LzwTail>> {
         let bytes = |x: u128| u64::try_from(x).unwrap_or(u64::MAX);
         let (max_padding, max_read) = (self.rules.limit_u64("max_padding"), self.rules.limit_u64("max_tail_read"));
         let mut need = Vec::new();
         let mut out = Vec::new();
-        let mut read_total: u128 = 0;
-        let mut budget: HashMap<(u64, u64), bool> = HashMap::new();
         for (i, &k) in tree.iter().enumerate() {
             let m = &vals[&k];
             if first_int(m, 259).unwrap_or(1) != 5 || self.tiled(k) {
@@ -86,7 +83,7 @@ impl Tiff {
                 let j = (s * down + down - 1) as usize;
                 let (Some(&o), Some(&c)) = (offsets.get(j), counts.get(j)) else { continue };
                 let r = c.min(bytes(3 * target as u128 + 64));
-                if c == 0 || missing > MAX_PADDING || r > MAX_TAIL_READ || !self.within(o, r) {
+                if c == 0 || !self.within(o, r) {
                     continue;
                 }
                 let at = self.ifds[k].offset;
@@ -97,17 +94,6 @@ impl Tiff {
                 if r > max_read {
                     let what = format!("the image at {at}'s last LZW strip would be read up to {r} bytes for its tail, more than {max_read}");
                     return Err(self.rules.over("max_tail_read", what).into());
-                }
-                // a range is counted once, and kept or left out wherever it recurs
-                let fits = *budget.entry((o, r)).or_insert_with(|| {
-                    let fits = read_total + r as u128 <= self.size as u128;
-                    if fits {
-                        read_total += r as u128;
-                    }
-                    fits
-                });
-                if !fits {
-                    continue;
                 }
                 let Some(b) = self.heads.get(&(o, r)) else {
                     need.push((o, r));
@@ -193,7 +179,7 @@ impl Tiff {
             plane: o.plane.as_deref().map(pairs),
             channels: o.channels.iter().map(|c| pairs(c)).collect(),
         });
-        let mm = if ome.is_none() && !self.chain.is_empty() { self.micromanager()? } else { None };
+        let mm = if ome.is_none() && !self.chain.is_empty() { self.micromanager()?.cloned() } else { None };
         out.structures = Some(d::Structures {
             ome: described_ome,
             micromanager: mm,

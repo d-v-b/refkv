@@ -2,7 +2,6 @@
 
 use crate::formats::View;
 use crate::piece_py;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use refkv_core::ir::Ir;
 use std::sync::Arc;
@@ -23,13 +22,13 @@ impl PyFits {
     /// The arrays of HDU `index` as the FITS convention writes them, but for their declarations
     /// (`project::fits::hdu_arrays`): each `(path, document JSON, chunks)`, `path` under the HDU's
     /// node (`""`, `rows`, `heap`), each chunk `(coords, parts)` in `piece_py`'s form. ValueError
-    /// for no HDU `index`.
+    /// for no HDU `index`, BudgetExceeded past a limit the caller raises (`crate::valued`).
     #[allow(clippy::type_complexity)]
     fn arrays<'py>(&self, py: Python<'py>, index: u64) -> PyResult<Vec<(String, String, Vec<(Vec<u64>, Vec<Bound<'py, PyAny>>)>)>> {
         let arrays = py.detach(|| {
             let heaps = self.heaps.get_or_init(|| refkv_core::project::fits::Heaps::of(&self.ir));
             refkv_core::project::fits::hdu_arrays(&self.ir, self.description.get()?, index, heaps, &self.chunking)
-        }).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        }).map_err(crate::valued)?;
         arrays.into_iter().map(|a| {
             let chunks = a.chunks.iter().map(|(coords, pieces)| {
                 Ok((coords.clone(), pieces.iter().map(|p| piece_py(py, p)).collect::<PyResult<Vec<_>>>()?))
@@ -38,9 +37,10 @@ impl PyFits {
         }).collect()
     }
     /// The cards of HDU `index` as the FITS convention writes them (`project::fits::hdu_cards`):
-    /// JSON, each `[keyword, value, comment]`. ValueError for no HDU `index`.
+    /// JSON, each `[keyword, value, comment]`. ValueError for no HDU `index`, BudgetExceeded past a
+    /// limit the caller raises (`crate::valued`).
     fn cards(&self, py: Python<'_>, index: u64) -> PyResult<String> {
-        let cards = py.detach(|| self.description.get().and_then(|d| refkv_core::project::fits::hdu_cards(&self.ir, d, index))).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let cards = py.detach(|| self.description.get().and_then(|d| refkv_core::project::fits::hdu_cards(&self.ir, d, index))).map_err(crate::valued)?;
         Ok(refkv_core::infra::json::to_text(&cards))
     }
 }

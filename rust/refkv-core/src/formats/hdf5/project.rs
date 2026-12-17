@@ -12,6 +12,7 @@
 use crate::error::Error;
 
 use super::hdf5_nodes::{name_axes, node_name, nodes, Nodes};
+use crate::infra::deep::{clone_json, drop_json, object, Values};
 use crate::infra::url::object_url;
 use super::{arr, contiguous, key, Copied, CopiedChunk};
 use crate::formats::hdf5::description::{Description, File, Store};
@@ -72,7 +73,7 @@ fn contiguous_chunks(a: &J, threshold: usize) -> crate::error::Res<Option<(Vec<u
 pub fn reads(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     let threshold = chunking.copy_threshold;
     let mut out = Vec::new();
-    for node in &nodes(description.file()?, ir.limits())?.nodes {
+    for node in nodes(description.file()?, ir.limits())?.nodes.iter() {
         if let Some((_, chunks)) = contiguous_chunks(&node["array"], threshold)? {
             out.extend(contiguous::copy_reads(&chunks));
         }
@@ -214,7 +215,7 @@ pub fn project(ir: &Ir, description: &Description, url: &str, copied: &Copied, c
 /// store run's (`store`): its nodes, and its documents and chunks as the projection writes them,
 /// but for the edge chunks it copies, which it gives apart, as ranges to copy: it reads nothing. The
 /// routine a layout calls for the convention's hierarchy (`refkv.build.hdf5_hierarchy`).
-pub fn hierarchy(ir: &Ir, description: &dyn AnyDescription, store: bool, chunking: &Chunking) -> crate::error::Res<(Vec<J>, Out, Vec<CopiedChunk>)> {
+pub fn hierarchy(ir: &Ir, description: &dyn AnyDescription, store: bool, chunking: &Chunking) -> crate::error::Res<(Values, Out, Vec<CopiedChunk>)> {
     let mut copies = Vec::new();
     let (nodes, out) = if store {
         let (nodes, summary, named) = store_nodes(description.get()?, ir.limits())?;
@@ -233,21 +234,27 @@ pub fn hierarchy(ir: &Ir, description: &dyn AnyDescription, store: bool, chunkin
 const EXTERNAL_REFERENCE: &str = "external_reference";
 
 /// Whether `v` holds an object reference (formats/hdf5/spec.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>), a level at
+/// a time: a compound attribute's value nests as deep as its datatype.
 fn holds_reference(v: &J) -> bool {
-    match v {
-        J::Object(m) => m.contains_key("_REFERENCE") || m.values().any(holds_reference),
-        J::Array(a) => a.iter().any(holds_reference),
-        _ => false,
+    let mut left = vec![v];
+    while let Some(v) = left.pop() {
+        match v {
+            J::Object(m) if m.contains_key("_REFERENCE") => return true,
+            J::Object(m) => left.extend(m.values()),
+            J::Array(a) => left.extend(a),
+            _ => {}
+        }
     }
+    false
 }
 
 /// The nodes of a file at and below `target` (an HDF5 path) moved to the path `at`, without what
 /// names paths of their file; and the paths left out (`at` itself, or below it), each with the
 /// `axes` it counts among its group's members by.
-fn linked_nodes(nodes: &[J], target: &str, at: &str) -> (Vec<J>, Vec<(String, Option<J>)>) {
+fn linked_nodes(nodes: &[J], target: &str, at: &str) -> (Values, Vec<(String, Option<J>)>) {
     let target = target.trim_matches('/');
-    let (mut moved, mut left_out) = (Vec::new(), Vec::new());
+    let (mut moved, mut left_out) = (Values::default(), Vec::new());
     for node in nodes {
         let path = node["path"].as_str().unwrap_or("");
         let suffix = if target.is_empty() {
@@ -266,14 +273,14 @@ fn linked_nodes(nodes: &[J], target: &str, at: &str) -> (Vec<J>, Vec<(String, Op
             left_out.push((new, node.get("axes").cloned()));
             continue;
         }
-        let mut node = node.clone();
+        let mut node = clone_json(node);
         let names: Vec<String> = node["attributes"].as_object().into_iter().flatten()
             .filter(|(k, v)| *k == "_LINKS" || holds_reference(v))
             .map(|(k, _)| k.clone())
             .collect();
         for k in names {
-            if let Some(m) = node["attributes"].as_object_mut() {
-                m.remove(&k);
+            if let Some(v) = node["attributes"].as_object_mut().and_then(|m| m.remove(&k)) {
+                drop_json(v);
             }
             node["own"]["unpresented_attributes"][k] = json!(EXTERNAL_REFERENCE);
         }
@@ -299,7 +306,7 @@ pub fn project_store(ir: &Ir, description: &Store, url: &str) -> crate::error::R
 
 /// The nodes of a store run's hierarchy (`project_store`), its summary, and the named file's key,
 /// under the caller's `limits`.
-fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::error::Res<(Vec<J>, J, String)> {
+fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::error::Res<(Values, J, String)> {
     let named_key = description.named_key.as_str();
     // a replacing refinement's description (an Imaris file's) has no objects of the hierarchy
     let empty = File { superblock: 0, user_block: 0, objects: Vec::new(), refined: None };
@@ -309,26 +316,25 @@ fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::er
             _ => empty,
         }
     }
-    let Nodes { nodes: mut named_nodes, mut summary } = nodes(file(description.files.get(named_key), &empty), limits)?;
-    let mut files: HashMap<&str, Vec<J>> = HashMap::new();
-    files.insert(named_key, named_nodes.clone());
+    let Nodes { nodes: named, mut summary } = nodes(file(description.files.get(named_key), &empty), limits)?;
+    let mut named_nodes = named;
+    // each file's nodes, copied and dropped a level at a time: a compound's nest as deep as its datatype
+    let mut files: HashMap<&str, Values> = HashMap::new();
+    files.insert(named_key, Values(named_nodes.iter().map(clone_json).collect()));
     for (key, d) in &description.files {
         if key != named_key {
-            // a linked file whose nodes do not read within the default limits is not followed,
-            // whatever the caller's limits (a bound read around, which stays fixed); one that does
-            // but passes a lower limit the caller set refuses the store, naming it
-            let d = file(Some(d), &empty);
-            let at_defaults = if limits.is_empty() { None } else { Some(nodes(d, &crate::limits::Limits::default()).is_ok()) };
-            match (nodes(d, limits), at_defaults) {
-                (Ok(n), None | Some(true)) => {
+            // a linked file whose hierarchy rejects it is not followed; one past a limit of the
+            // caller's refuses the store, naming it
+            match nodes(file(Some(d), &empty), limits) {
+                Ok(n) => {
                     files.insert(key, n.nodes);
                 }
-                (Err(e), Some(true)) if e.limit().is_some() => return Err(e),
-                _ => {}
+                Err(e) if e.limit().is_some() => return Err(e),
+                Err(_) => {}
             }
         }
     }
-    let mut added = Vec::new();
+    let mut added = Values::default();
     for group in named_nodes.iter_mut() {
         let links: Vec<J> = group["own"]["external_links"].as_array().cloned().unwrap_or_default();
         let path = group["path"].as_str().unwrap_or("").to_string();
@@ -355,7 +361,7 @@ fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::er
             if let Some(top) = moved.iter_mut().find(|n| n["path"] == at.as_str()) {
                 top["own"]["external"] = json!({"file": key, "path": target});
             }
-            added.extend(moved);
+            added.extend(moved.take());
         }
     }
     let (groups, arrays) = added.iter().fold((0u64, 0u64), |(g, a), n: &J| if n.get("array").is_some() { (g, a + 1) } else { (g + 1, a) });
@@ -363,7 +369,7 @@ fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::er
     if let Some(root) = named_nodes.first_mut().filter(|_| !siblings.is_empty()) {
         root["own"]["siblings"] = json!(siblings);
     }
-    named_nodes.extend(added);
+    named_nodes.extend(added.take());
     // a linked object is a member of the group that links it
     name_axes(&mut named_nodes);
     summary["groups"] = json!(summary["groups"].as_u64().unwrap_or(0) + groups);
@@ -413,8 +419,15 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
     for (node, cut) in nodes.iter().zip(&cut) {
         let path = node["path"].as_str().unwrap_or("");
         let doc_key = if path.is_empty() { "zarr.json".to_string() } else { format!("{path}/zarr.json") };
-        let attributes: Map<String, J> = node["attributes"].as_object().cloned().unwrap_or_default();
-        let own = node["own"].clone();
+        // copied a level at a time: a compound's attributes and datatype nest as deep as its datatype
+        let attributes: Map<String, J> = match clone_json(&node["attributes"]) {
+            J::Object(m) => m,
+            other => {
+                drop_json(other);
+                Map::new()
+            }
+        };
+        let own = clone_json(&node["own"]);
         let a = &node["array"];
         if a.is_null() {
             docs.push((doc_key, declared_group(attributes, PROFILE, path.is_empty().then_some(source), Some(own))));
@@ -432,24 +445,24 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
             Some("none") if store.get("chunk").is_some() => shape_of(&store["chunk"]),
             _ => whole,
         };
-        let mut doc = json!({
-            "zarr_format": 3,
-            "node_type": "array",
-            "shape": shape,
-            "data_type": a["data_type"],
-            "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": chunk_shape}},
-            "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
-            "fill_value": a["fill_value"],
-            "codecs": a["codecs"],
-            "attributes": declare(attributes, PROFILE, None, Some(own)),
-        });
+        let mut doc = object([
+            ("zarr_format", json!(3)),
+            ("node_type", json!("array")),
+            ("shape", json!(shape)),
+            ("data_type", clone_json(&a["data_type"])),
+            ("chunk_grid", json!({"name": "regular", "configuration": {"chunk_shape": chunk_shape}})),
+            ("chunk_key_encoding", json!({"name": "default", "configuration": {"separator": "/"}})),
+            ("fill_value", clone_json(&a["fill_value"])),
+            ("codecs", clone_json(&a["codecs"])),
+            ("attributes", J::Object(declare(attributes, PROFILE, None, Some(own)))),
+        ]);
         if !a["dimension_names"].is_null() {
             doc["dimension_names"] = a["dimension_names"].clone();
         }
         docs.push((doc_key, doc));
     }
     for (k, d) in docs {
-        out.json(&k, &d);
+        out.json_owned(&k, d);
     }
     let mut refs = Refs::new(ir, out);
     let mut count = 0u64;
@@ -681,5 +694,31 @@ mod tests {
     fn scalar_chunks_are_keyed_c() {
         assert_eq!(chunk_key("a/b", &[]), "a/b/c");
         assert_eq!(chunk_key("a", &[1, 2]), "a/c/1/2");
+    }
+
+    /// A value nested 100,000 levels deep holds a reference when its innermost object is one, and
+    /// not otherwise, found a level at a time on a 2 MiB thread.
+    #[test]
+    fn a_reference_is_found_a_level_at_a_time() {
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(|| {
+                let nested = |inner: J| {
+                    let mut v = inner;
+                    for k in 0..100_000 {
+                        v = if k % 2 == 0 { J::Array(vec![json!(1), v]) } else { object([("a", v)]) };
+                    }
+                    v
+                };
+                for (inner, want) in [(json!({"_REFERENCE": {"path": "/x"}}), true), (json!({"x": 1}), false)] {
+                    let v = nested(inner);
+                    assert_eq!(holds_reference(&v), want);
+                    drop_json(v);
+                }
+                assert!(!holds_reference(&json!([1, {"a": "b"}])));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }

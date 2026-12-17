@@ -8,6 +8,12 @@
     "max_axes": 5,
     "collection_layout": 3
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "min_axes": {"kind": "spec", "why": "OME-NGFF 0.4's 2 to 5 axes"},
+    "max_axes": {"kind": "spec", "why": "OME-NGFF 0.4's 2 to 5 axes"},
+    "collection_layout": {"kind": "spec", "why": "bioformats2raw's layout 3"}
+  },
   "tables": {
     "axis_orders": {
       "about": "the axis kinds an multiscale may have, in order (I3): t a time axis, o another (channel, custom or no type), s a space axis",

@@ -70,14 +70,16 @@ fn finite(v: &[f64]) -> Vec<f64> {
 
 /// A channel's omero color (formats/ims/spec.md §4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>): the base color, or
-/// the color table's top entry first when `ColorMode` is `TableColor`, else `FFFFFF`.
-fn color(ch: &Channel) -> String {
+/// the color table's top entry first when `ColorMode` is `TableColor`, else `FFFFFF`. A table
+/// read from a dataset of more than `max_table` bytes has no table color.
+fn color(ch: &Channel, max_table: u64) -> String {
     let base = ch.color.as_ref().and_then(|c| unit_rgb(Some(&finite(c))));
     let table_first = ch.color_mode.as_deref().is_some_and(|m| m.trim_matches(WS) == "TableColor");
     if base.is_some() && !table_first {
         return base.unwrap();
     }
-    let table = integer(ch.color_table_length.as_deref()).and_then(|l| decimals(ch.color_table.as_deref(), 3 * l));
+    let text = ch.color_table.as_deref().filter(|_| ch.color_table_size.is_none_or(|n| n <= max_table));
+    let table = integer(ch.color_table_length.as_deref()).and_then(|l| decimals(text, 3 * l));
     let top = table.as_ref().and_then(|t| unit_rgb(Some(&t[t.len() - 3..])));
     top.or(base).unwrap_or_else(|| "FFFFFF".into())
 }
@@ -190,7 +192,11 @@ pub fn plan(d: &Description, limits: &crate::limits::Limits) -> Plan {
     let image = &info.image;
     let ext = |min: bool, i: usize| if min { image.ext_min[i] } else { image.ext_max[i] }.filter(|x| x.is_finite());
     let name = image.name.as_deref().filter(|s| !s.is_empty() && s.len() <= max_name);
-    let chs = &info.channels;
+    // the channels' labels and colors, which refkv's convention presents for at most `max_omero`
+    // channels: past them, none
+    let presented = channels <= rules.limit("max_omero") as u64;
+    let chs: &[Channel] = if presented { &info.channels } else { &[] };
+    let max_table = rules.limit("max_color_table") as u64;
     let labels: Vec<String> = chs.iter().enumerate().map(|(c, ch)| match ch.name.as_deref() {
         Some(l) if !l.is_empty() && l.len() <= max_name => l.to_string(),
         _ => format!("Channel {c}"),
@@ -290,7 +296,7 @@ pub fn plan(d: &Description, limits: &crate::limits::Limits) -> Plan {
         None
     };
     let mut omero = None;
-    if channels <= rules.limit("max_channels") as u64 {
+    if presented {
         let mut out = Vec::new();
         for (k, label) in labels.iter().enumerate() {
             let rng = chs[k].color_range.as_deref().map(finite);
@@ -300,7 +306,7 @@ pub fn plan(d: &Description, limits: &crate::limits::Limits) -> Plan {
                 (None, Some(r)) => Some(omero_window(jf(r[0]), jf(r[1]), jf(r[0]), jf(r[1]))),
                 (None, None) => None,
             };
-            out.push(omero_channel(label, color(&chs[k]).as_str(), window.as_ref()));
+            out.push(omero_channel(label, color(&chs[k], max_table).as_str(), window.as_ref()));
         }
         omero = Some(omero_json(out));
     }

@@ -3,7 +3,10 @@
   "limits": {
     "precomputed.max_channels": {
       "input": "precomputed_jpeg_rgb",
-      "value": 2
+      "value": 2,
+      "past": {
+        "make": "many_channels"
+      }
     }
   }
 }

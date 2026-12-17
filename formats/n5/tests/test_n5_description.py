@@ -4,7 +4,8 @@ tensorstore's N5 driver, the reference reader, and with Python's `json`: each no
 parsed is what `json` reads of its `attributes.json`; a node is a dataset where tensorstore opens it
 as one, with the dimensions, block size, data type and compression the document gives, and a group
 where tensorstore finds no dataset; and every `attributes.json` outside a dataset is a node's. A second
-test asserts that the description holds none of the output's decisions."""
+test asserts that the description holds none of the output's decisions, and a third that a dataset of
+more dimensions than the output presents is described."""
 
 import json
 from pathlib import Path
@@ -12,9 +13,11 @@ from typing import Any
 
 import jsonschema
 import paths
+import pytest
 import tensorstore as ts
 
 from refkv.build import read
+from refkv.zarrify import Rejected, zarrify
 
 STORES = sorted(p for p in paths.of("n5").fixtures.iterdir() if p.is_dir() and "reject" not in p.name)
 SCHEMA = json.loads(paths.of("n5").description.read_text())
@@ -116,3 +119,23 @@ def test_a_parsed_n5_store_describes_its_nodes_and_no_decision():
     decisions = {"zarr", "data_type", "codecs", "chunk_grid", "own", "ome", "images", "array"}
     assert not any(decisions & set(n) for n in description["nodes"])
     assert {n["kind"] for n in description["nodes"]} == {"dataset", "group"}
+
+
+def test_a_dataset_of_more_than_32_dimensions_is_described_and_not_presented(tmp_path):
+    """The parser holds a dataset of 33 dimensions, and only the projection, from the source model's
+    `max_dimensions`, rejects the container for it (formats/n5/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>); a fault the parser
+    finds first is the rejection's."""
+    (tmp_path / "attributes.json").write_text(json.dumps({"n5": "2.0.0"}))
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "attributes.json").write_text(json.dumps(
+        {"dimensions": [1] * 33, "blockSize": [1] * 33, "dataType": "uint8", "compression": {"type": "raw"}}))
+    with read(tmp_path) as parsed:
+        description: Any = parsed.description
+    assert [(n["path"], n["kind"]) for n in description["nodes"]] == [("", "group"), ("d", "dataset")]
+    with pytest.raises(Rejected, match=r"d: dimensions \[1, 1, .*\] is not 1 to 32 sizes"):
+        zarrify(str(tmp_path))
+    (tmp_path / "d" / "attributes.json").write_text(json.dumps(
+        {"dimensions": [1] * 33, "blockSize": [1] * 32, "dataType": "uint8", "compression": {"type": "raw"}}))
+    with pytest.raises(Rejected, match=r"d: blockSize \[1, 1, .*\] is not 33 block sizes"):
+        zarrify(str(tmp_path))

@@ -31,9 +31,10 @@ def plane(k: int) -> np.ndarray:
 
 
 def write(name: str, planes: list[np.ndarray], description: str | None = None, summary: dict | None = None,
-          index: list[tuple[int, int, int, int]] | None = None, width: int = WIDTH) -> None:
-    """A little-endian classic TIFF of one strip a plane: with `summary` and `index` (channel, slice,
-    frame, position, by plane), a Micro-Manager file's header; `description` is IFD 0's."""
+          index: list[tuple[int, int, int, int]] | None = None, width: int = WIDTH, out: Path | None = None) -> None:
+    """A little-endian classic TIFF of one strip a plane, `name` in the directory `out` (the fixtures'
+    by default): with `summary` and `index` (channel, slice, frame, position, by plane), a Micro-Manager
+    file's header; `description` is IFD 0's."""
     summary_bytes = json.dumps(summary).encode() if summary is not None else b""
     buf = bytearray(b"II*\0\0\0\0\0")
     if summary is not None:
@@ -64,7 +65,7 @@ def write(name: str, planes: list[np.ndarray], description: str | None = None, s
         for (channel, slice_, frame, position), (_, _, ifd) in zip(index or [], ifds, strict=True):
             buf += struct.pack("<5I", channel, slice_, frame, position, ifd)
         struct.pack_into("<8I", buf, 8, INDEX_MAP, map_at, DISPLAY, 0, COMMENTS, 0, SUMMARY, len(summary_bytes))
-    (OUT / name).write_bytes(buf)
+    ((OUT if out is None else out) / name).write_bytes(buf)
 
 
 def ome(size_z: int, tiff_data: str, uuid: str | None = None) -> str:

@@ -25,6 +25,11 @@
     "max_levels": "the levels of an image, each an array of the output",
     "max_coordinates": "the integers of each tile record of a tile file's directory, which the parser reads and holds for each tile"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "sis_header": {"kind": "spec", "why": "the 64 bytes of an ETS file's SIS header"},
+    "ets_header": {"kind": "spec", "why": "the 228 bytes of an ETS file's ETS header"}
+  },
   "tables": {
     "pixel_types": {
       "about": "the ETS header's pixel type: the Zarr data type and the bytes per sample",

@@ -8,8 +8,7 @@ convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's
 
 A listed store has a store's IR ([design/IR.md §4](../../design/IR.md#4-store-irs)). Its elements are
 [Zarr v2's](../zarr2/source-model.md#elements), a node's `zarr.json` read being a **held** object as a `.zarray`
-is (a value per top-level member, the rest gaps; one of more than 4096 top-level members one value,
-`json`); every other object is referenced, or empty.
+is (a value per top-level member, the rest gaps); every other object is referenced, or empty.
 
 ## A zip file
 

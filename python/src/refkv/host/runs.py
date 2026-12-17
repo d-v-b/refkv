@@ -48,7 +48,7 @@ from typing import Any
 
 from refkv import _core, _json, _sync
 from refkv.errors import Rejected, rejection
-from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport
+from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport, opened_reads
 from refkv.host.stores import Store
 from refkv.ir.output import Output, from_rust
 from refkv.policy import Policy
@@ -57,23 +57,26 @@ from refkv.uri import path_reference
 Seeds = list[tuple[int, bytes, float]]
 
 
-async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
+async def chosen(transport: Transport, limits: Mapping[str, int] | None = None) -> tuple[str, Seeds] | None:
     """The profile of the file `transport` opened, chosen apart from parsing it (spec/zarrify.md
     §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>) by the core's
     chooser (`refkv._core.Chooser`), from the first bytes the transport holds already and what the
     chooser reads: the rest of the file's first 552 bytes, of its first 65,600 when no detector
     claims the file, and what the profiles' detectors read, each a request through the
-    transport's `fetch`, as the run's own are. With it, those reads, each (offset, bytes,
-    seconds), which the profile's run is seeded with and counts as its own (`new_run`); None when
-    no profile's detector claims the file."""
+    transport's `fetch`, as the run's own are, within the caller's `limits` (`choose_rounds`,
+    `requests`, `bytes_read`). With it, those reads, each (offset, bytes, seconds), which the
+    profile's run is seeded with and counts as its own (`new_run`); None when no profile's
+    detector claims the file. A refusal carries what the chooser read (`Rejected.reads`)."""
     offset, held, _ = transport.head
-    chooser = _core.Chooser(held if offset == 0 and held else b"", transport.size)
+    chooser = _core.Chooser(held if offset == 0 and held else b"", transport.size, limits_arg(limits))
     seeds: Seeds = []
     while True:
         try:
             ranges, name = chooser.step()
         except _core.Rejected as e:
-            raise rejection(e) from None
+            refused = rejection(e)
+            refused.reads = opened_reads(transport, *chooser.reads())  # what it read
+            raise refused from None
         if ranges is None:
             return None if name is None else (name, seeds)
         for o, n in ranges:
@@ -97,8 +100,7 @@ def reads_of(run: _core.Run, transport: Transport) -> dict[str, int]:
     the run to, and the read that opened a remote source (`Transport.head`), which the planner did
     not make, as one request of its bytes."""
     stats = json.loads(run.stats())
-    return {"requests": int(stats["requests"]) + int(transport.remote),
-            "bytes": int(stats["bytes"]) + len(transport.head[1])}
+    return opened_reads(transport, int(stats["requests"]), int(stats["bytes"]))
 
 
 class FileParse:
@@ -200,7 +202,7 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     file as the container's, not as a specialization of it."""
     transport = transport or await asyncio.to_thread(open_transport, location, policy)
     if fmt is None:
-        choice = await chosen(transport)
+        choice = await chosen(transport, limits)
         if choice is None:
             raise Rejected("not a file of any supported format")
         fmt, seeds = choice

@@ -1,13 +1,47 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "grib.max_index": {
+      "make": "indexed",
+      "value": 10,
+      "past": {
+        "make": "long_index"
+      }
+    },
     "grib.max_padding": {
       "input": "grib_padding.grib2",
-      "value": 99
+      "value": 99,
+      "past": {
+        "input": "grib_reject_padding.grib2"
+      }
+    },
+    "grib.max_parallels": {
+      "input": "grib_gaussian.grib2",
+      "value": 1,
+      "past": {
+        "make": "many_parallels"
+      }
     },
     "grib.max_section": {
       "input": "grib_simple.grib2",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "long_local_section"
+      }
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/grib/meta.rs",
+      "text": "MAX_PARALLELS",
+      "bound": "grib.max_parallels",
+      "was": "a Gaussian grid past 8192 parallels not presented"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/grib/mod.rs",
+      "text": "scan(&rules::defaults(",
+      "bound": "grib.max_section",
+      "was": "an index's listed offset checked within the default limits, whatever the caller's, and set aside"
+    }
+  ]
 }

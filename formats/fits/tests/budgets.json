@@ -3,23 +3,38 @@
   "limits": {
     "fits.max_hdus": {
       "input": "fits_comp_gzip1.fits",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "its default is 65536 HDUs: an input past it has more HDUs, of a 2880-byte header block each at least, more than 180 MiB, too large to build and read in a test"
+      }
     },
     "fits.max_header": {
       "input": "fits_primary_uint8.fits",
-      "value": 80
+      "value": 80,
+      "past": {
+        "make": "long_header"
+      }
     },
     "fits.max_stream": {
       "input": "fits_gzip_image.fits.gz",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "its default is 2^31 bytes: an input past it is a compressed file of more than 2 GiB, too large to build"
+      }
     },
     "fits.max_table": {
       "input": "fits_comp_gzip1.fits",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "its default is 2^26 bytes: an input past it has a tile-compressed image's table of more than 64 MiB, too large to build and read in a test"
+      }
     },
     "repeats": {
       "input": "fits_bzip2_table.fits.bz2",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "its default is 2^20 repeated references (rust/refkv-core/src/project/refs.rs:42): an input past it makes an output of more than a million references, too large to read in a test"
+      }
     }
   }
 }

@@ -545,6 +545,12 @@ can loop forever or ask for a whole file:
 - the VSI file (256 MiB);
 - the LZW tail.
 
+Each limit of the source model's `limits` is a budget a caller raises, under `budgets`, or under
+`fixed` with its kind and why: the format's own specification's (`spec`), an output rule
+(`output`), or how refkv reads or lays out its output (`design`). A bound a valid input can pass
+refuses the input past it, naming the budget; it never reads around ([spec/zarrify.md
+§1.10](../../spec/zarrify.md#110-limits)).
+
 **Plan the reads.** Count requests, bytes and rounds against a model of 20 to
 80 ms per request.
 - Coalesce nearby ranges. An 877-row ND2 frame once cost 877 requests, and
@@ -823,6 +829,9 @@ valid inputs, comparing every value, and one test per error case.
   model declares under `budgets`, a fixture of the profile and a value of the limit it passes; and
   the tests of `conformance/rejects.json` whose input passes a resource's limit
   (`python/tests/ir/test_format_budgets.py` says the form, and fails for a budget with no case).
+  An input no fixture is comes from a builder of `formats/<p>/tests/<m>_budget_inputs.py`, `<m>`
+  the format's module name: pytest imports a test helper by its file name alone, so each format's
+  has one of its own (`python/tests/test_module_names.py`).
 - **A profile with a frozen reference that changes a fixture's layout or verdict** adds the fixture's name to
   `formats/<p>/conformance/revised.txt`, in sorted order, and says why in the file's top comment. See
   [REVISED.md](../../conformance/zarrify/REVISED.md).

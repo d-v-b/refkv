@@ -14,12 +14,15 @@ from pathlib import Path
 
 import paths
 import pytest
-from ir_helpers import store_source_problems, unreferenced
+from ir_helpers import json_entry, nested_json, store_source_problems, unreferenced
 from outputs import zarrified as zarrify  # the profile output, not the store
 from refkv_reference._legacy_common import declare  # the shipped names, as the Python twin wrote them
 from zarr2_reading import zarr_v2_problems
 
+import refkv.zarrify
 from refkv._narrow import at, mapping, sequence, string
+from refkv.build import read
+from refkv.errors import BudgetExceeded
 from refkv.host import object_url
 
 FIXTURES = paths.of("zarr2").fixtures
@@ -405,3 +408,36 @@ def test_root_array_keeps_other_objects_without_a_group(tmp_path):
     assert out.store
     assert [k for k, _ in out.chunks] == ["0", "refkv_source/objects/.zarray~"]
     assert listing(out, tmp_path)["1"] == (0, None)
+
+
+ARRAY = {"zarr_format": 2, "shape": [2], "chunks": [2], "dtype": "<u1", "compressor": None, "fill_value": 0,
+         "order": "C", "filters": None}
+
+
+def test_a_document_past_the_default_depth_refuses_and_raised_is_presented(tmp_path):
+    """An array below the root whose `.zattrs` nests past `json_depth`'s default is `BudgetExceeded`
+    naming it, not a node left out, and with the limit raised it is presented with its attributes
+    (its convention's, formats/zarr2/spec.md)."""
+    attributes = {"deep": nested_json(300)}
+    (tmp_path / "a").mkdir()
+    (tmp_path / ".zgroup").write_text(json.dumps({"zarr_format": 2}))
+    (tmp_path / "a" / ".zarray").write_text(json.dumps(ARRAY))
+    (tmp_path / "a" / ".zattrs").write_text(json.dumps(attributes))
+    with pytest.raises(BudgetExceeded) as e:
+        refkv.zarrify.zarrify(str(tmp_path))
+    assert e.value.limit == "json_depth"
+    out = refkv.zarrify.zarrify(str(tmp_path), limits={"json_depth": 512}).mapping
+    presented = json_entry(out, "a/zarr.json")["attributes"]["refkv_zarrified"]["zarr2"]["attributes"]
+    assert presented["deep"] == attributes["deep"]
+
+
+def test_a_codec_configuration_past_128_levels_is_described_as_written(tmp_path):
+    """An array's filter that refkv's codecs do not name, its configuration nested deeper than 128
+    levels and within `json_depth`'s default, keeps that configuration in the stored arrays'
+    description."""
+    parameters = {"id": "refkv_test_filter", "deep": nested_json(140)}
+    (tmp_path / ".zgroup").write_text(json.dumps({"zarr_format": 2}))
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x" / ".zarray").write_text(json.dumps({**ARRAY, "filters": [parameters]}))
+    stored = json.loads(read(str(tmp_path)).ir.stored_arrays_json())
+    assert json.dumps(parameters["deep"]) in json.dumps(stored)

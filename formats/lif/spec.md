@@ -608,13 +608,15 @@ order):
    Otherwise the `H` bytes at `o` are a memory block's fixed part when they lie within the file,
    their test value is `0x70` and both magic bytes `0x2A`, its ID ends within the file, its `D`
    is at most 2^53 − 1 and its data ends within the file; the walk then continues at the end of
-   its data. When they are not, or after 2^20 blocks, the walk ends and the tail is the bytes from
-   `o` to the end of the file. The walk never rejects: a block that cannot be read ends it, and
-   an image whose block lies after it names a block the file does not hold
-   ([§7.3](#73-rejection)).
+   its data. When they are not, the walk ends and the tail is the bytes from `o` to the end of the
+   file. The walk rejects only past the budget `lif.max_blocks` ([§7.3](#73-rejection)): a block
+   that cannot be read ends it, and an image whose block lies after it names a block the file does
+   not hold ([§7.3](#73-rejection)).
 
 A LOF has no walk. After step 1 it is read in order: the 19 bytes of its version fields and memory
-block's fixed part, and its XML block's fixed part and XML ([§2.5](#25-leica-object-files)).
+block's fixed part, and its XML block's fixed part and XML ([§2.5](#25-leica-object-files)). Its one
+memory block counts towards the budget `lif.max_blocks`, as a walk's blocks do: below 1, it refuses
+the input.
 
 Nothing else is read: no byte of a block's data. (The implementations read the first 64 KiB,
 then the rest of the XML header when it is longer, then the blocks' fixed parts and IDs in
@@ -635,8 +637,8 @@ version), a LOF's parts ([§2.5](#25-leica-object-files): their magic bytes and 
 within the file, at most one image), each image ([§2.3](#23-images): its `Memory`, its memory block found once and named by
 it alone; [§2.4](#24-dimensions-and-channels): its dimensions and channels and their
 attributes; [§3](#3-placement): its data type, channels, X, rows, extent, shape and planes), the images in
-document order. The walk ([§7.2](#72-reading) step 2) never
-rejects, and neither does what only the source metadata reads.
+document order. The walk ([§7.2](#72-reading) step 2) rejects only past its budget, and what only
+the source metadata reads never does.
 
 **Limits.** These bound memory, time and the documents; exceeding one rejects the input. Each but
 the array extent is a budget, by the name below, which a caller raises
@@ -656,10 +658,11 @@ past it is rejected.
 | array extent | each number of an image's shape at most 2^31 | shapes | none |
 | fields of an image, and series | 65536 | the `OME` series list, as for CZI and ND2 | `lif.max_series` |
 | planes of an image | `2^22 + 4 ×` the file's size | its chunks, before they are listed | `references`, refkv's own |
+| memory blocks the walk reads | 2^20 | the walk, which holds each block's fixed part and ID: the block after them refuses the input | `lif.max_blocks` |
+| entries of the IR's chunk map | what remains of `rows` ([spec/stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)) | the images' stored arrays, before their rows are made | `rows`, refkv's own |
 
-The walk stops at 2^20 blocks without rejecting. Every document is then bounded: the root's by
-its one member, and each image's by its element's attributes, at most 16 dimensions and 1024
-channels.
+Every document is then bounded: the root's by its one member, and each image's by its element's
+attributes, at most 16 dimensions and 1024 channels.
 
 ### 7.4 Chunk references
 

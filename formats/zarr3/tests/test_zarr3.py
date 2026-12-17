@@ -20,12 +20,16 @@ import numpy as np
 import paths
 import pytest
 import zarr
+from ir_helpers import json_entry, nested_json
 from outputs import zarrified as zarrify
 from proxy import Proxy
 from zarr.storage import LocalStore
 
 import refkv.zarr
+import refkv.zarrify
 from refkv._narrow import mapping, ndarray
+from refkv.build import read
+from refkv.errors import BudgetExceeded
 from refkv.policy import Policy
 
 FIXTURES = paths.of("zarr3").fixtures
@@ -89,3 +93,59 @@ def test_a_local_directory_is_named_by_its_own_file_url():
     fmt, out = zarrify(str(FIXTURES / "zarr3_hierarchy.zip"))
     assert fmt == "zarr3"
     assert out.url.endswith("zarr3_hierarchy.zip")
+
+
+def test_an_array_of_more_than_32_axes_is_a_stored_array(tmp_path):
+    """formats/zarr3/stored-arrays.md: an array of 40 axes is a stored array, as one of 2 is, and its
+    one chunk its unit; the profile presents neither more nor less for it."""
+
+    def array(name: str, n: int) -> None:
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "zarr.json").write_text(json.dumps({
+            "zarr_format": 3, "node_type": "array", "shape": [1] * n, "data_type": "uint8",
+            "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [1] * n}},
+            "chunk_key_encoding": {"name": "default"}, "fill_value": 0, "codecs": [{"name": "bytes"}]}))
+        chunk = tmp_path / name / "c" / Path(*["0"] * n)
+        chunk.parent.mkdir(parents=True)
+        chunk.write_bytes(b"\x07")
+
+    (tmp_path / "zarr.json").write_text(json.dumps({"zarr_format": 3, "node_type": "group"}))
+    array("wide", 40)
+    with read(tmp_path) as parsed:
+        stored = parsed.ir.stored_arrays()
+        assert [len(a.grid.axes) for a in stored.arrays if a.grid is not None] == [40]
+        assert len(parsed.ir.units(0)) == 1
+    _, alone = zarrify(str(tmp_path))
+    array("narrow", 2)
+    _, both = zarrify(str(tmp_path))
+    assert not any(k.startswith("wide/") for k in {**alone.refs, **alone.bytes_entries})
+    assert any(k.startswith("narrow/") for k in {**both.refs, **both.bytes_entries})
+
+
+def test_a_root_array_of_more_than_32_axes_is_held_and_not_presented(tmp_path):
+    """The parser holds the root's document whatever its axes, and only the projection, from the
+    source model's `max_dims`, refuses an array of more than 32 at the root (formats/zarr3/spec.md
+    §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>)."""
+    doc = {"zarr_format": 3, "node_type": "array", "shape": [1] * 33, "data_type": "uint8",
+           "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [1] * 33}},
+           "chunk_key_encoding": {"name": "default"}, "fill_value": 0, "codecs": [{"name": "bytes"}]}
+    (tmp_path / "zarr.json").write_text(json.dumps(doc))
+    with read(tmp_path) as parsed:
+        assert mapping(parsed.description)["documents"] == ["zarr.json"]
+    with pytest.raises(refkv.zarrify.Rejected, match=r"/: shape \[1, 1, .*\] is not up to 32 sizes"):
+        zarrify(str(tmp_path))
+
+
+def test_a_document_past_the_default_depth_refuses_and_raised_is_presented(tmp_path):
+    """A group below the root whose `zarr.json` nests past `json_depth`'s default is `BudgetExceeded`
+    naming it, not a node left out, and with the limit raised it is presented with its attributes."""
+    attributes = {"deep": nested_json(300)}
+    group = {"zarr_format": 3, "node_type": "group", "attributes": {}}
+    (tmp_path / "a").mkdir()
+    (tmp_path / "zarr.json").write_text(json.dumps(group))
+    (tmp_path / "a" / "zarr.json").write_text(json.dumps({**group, "attributes": attributes}))
+    with pytest.raises(BudgetExceeded) as e:
+        refkv.zarrify.zarrify(str(tmp_path))
+    assert e.value.limit == "json_depth"
+    out = refkv.zarrify.zarrify(str(tmp_path), limits={"json_depth": 512}).mapping
+    assert json_entry(out, "a/zarr.json")["attributes"]["deep"] == attributes["deep"]

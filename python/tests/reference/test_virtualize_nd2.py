@@ -206,10 +206,8 @@ def test_source_metadata_keeps_every_value():
     assert arrays["CustomData/S"]["data_type"] == "int32"
     assert "CustomData/T" not in arrays
     assert list(node["chunks"]) == ["ImageCalibrationLV|0!"]
-    # An XML element at depth 101 keeps its document from decoding; at depth 100 it does not.
+    # An XML element at depth 100 decodes (nd2_reject_xml_depth holds one at depth 101).
     assert "CustomDataVar|DeepEnoughV1_0!" in chunks
-    assert "CustomDataVar|DeepV1_0!" not in chunks
-    assert arrays["CustomDataVar/DeepV1_0"]["data_type"] == "uint8"
     trailing = out.bytes_entries["vzip_source/ImageDataSeq.trailing/offsets/c/0"]
     assert struct.unpack("<4q", trailing) == (0, 0, 5, 8)
     assert _bytes(out, "ImageDataSeq.trailing/data") == b"TRAILEND"
@@ -366,11 +364,19 @@ def test_other_and_empty_past_the_node_budget_are_arrays():
     assert _bytes(out, "other/3999") == b"\0"
 
 
+def test_an_xml_element_past_depth_100_is_not_decoded():
+    """The frozen reference keeps an XML variant whose element is at depth 101 from decoding
+    and writes its bytes (the profile refuses it since: nd2_reject_xml_depth, formats/nd2/spec.md §5.1)."""
+    _out, root, _, arrays = _source("nd2_reject_xml_depth.nd2")
+    assert "CustomDataVar|DeepV1_0!" not in root["chunks"]
+    assert arrays["CustomDataVar/DeepV1_0"]["data_type"] == "uint8"
+
+
 def test_a_failed_decode_is_charged():
     """Chunks that inflate and are not lossless spend the budget as if they
     decoded; the one that inflates past what is left spends the rest
     (formats/nd2/spec.md §5.1)."""
-    _out, root, _, arrays = _source("nd2_source_charged.nd2")
+    _out, root, _, arrays = _source("nd2_reject_source_charged.nd2")
     assert list(root["chunks"]) == ["ImageAttributesLV!"]
     assert arrays["CustomData/Ok"]["data_type"] == "uint8"
 

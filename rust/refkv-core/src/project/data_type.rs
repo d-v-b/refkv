@@ -4,19 +4,50 @@
 //! A projection that presents a type otherwise says so in its own code.
 
 use crate::error::{Error, Res};
+use crate::infra::deep::{clone_json, drop_json, eq_json, grow, object};
 use crate::stored_type::{Encoding, FloatFormat, Logical, Order, StoredType};
 use serde_json::{json, Map, Value as J};
 
 /// A presented data type: the Zarr data type, the element's size in bytes, its `bytes` codec's
 /// byte order (Some(true) little-endian, Some(false) big-endian, None for none), the trailing
-/// axis of bytes it is presented with, and its fill value, the type's zero.
-#[derive(Clone, Debug, PartialEq)]
+/// axis of bytes it is presented with, and its fill value, the type's zero. A structure's data type
+/// and fill value nest as deep as its type: they are copied, compared and dropped a level at a
+/// time (a value is taken out with `std::mem::take`).
+#[derive(Debug)]
 pub struct Dtype {
     pub zarr: J,
     pub item: u64,
     pub little: Option<bool>,
     pub trailing: Option<u64>,
     pub fill: J,
+}
+
+impl Dtype {
+    /// Its Zarr data type, moved out.
+    pub fn take_zarr(mut self) -> J {
+        std::mem::take(&mut self.zarr)
+    }
+}
+
+impl Clone for Dtype {
+    fn clone(&self) -> Dtype {
+        Dtype { zarr: clone_json(&self.zarr), item: self.item, little: self.little, trailing: self.trailing, fill: clone_json(&self.fill) }
+    }
+}
+
+impl PartialEq for Dtype {
+    fn eq(&self, other: &Dtype) -> bool {
+        (self.item, self.little, self.trailing) == (other.item, other.little, other.trailing)
+            && eq_json(&self.zarr, &other.zarr)
+            && eq_json(&self.fill, &other.fill)
+    }
+}
+
+impl Drop for Dtype {
+    fn drop(&mut self) {
+        drop_json(std::mem::take(&mut self.zarr));
+        drop_json(std::mem::take(&mut self.fill));
+    }
 }
 
 /// `t`'s presented data type: a boolean, `bool`; an integer of 8, 16, 32 or 64 bits, `int<n>` or
@@ -26,8 +57,14 @@ pub struct Dtype {
 /// string, `fixed_length_utf32`; bytes, or a string over bytes, `uint8` with a trailing axis of
 /// their size; a structure of named members that, in offset order, are packed from its start
 /// and to its end, in one byte order, none of them bytes, `struct`, its fields in offset order.
-/// Any other is a problem.
+/// Any other is a problem. A structure's members' types are presented a level at a time, each
+/// moved into the structure's.
 pub fn of(t: &StoredType) -> Res<Dtype> {
+    grow(|| of_level(t))
+}
+
+/// [`of`], a level of it.
+fn of_level(t: &StoredType) -> Res<Dtype> {
     let item = t.bytes().ok_or_else(|| Error::rejected("a type not of whole bytes"))?;
     let little = |o: Option<Order>| o.map(|o| o == Order::Little);
     let simple = |zarr: J, order: Option<Order>, fill: J| Ok(Dtype { zarr, item, little: little(order), trailing: None, fill });
@@ -51,7 +88,7 @@ pub fn of(t: &StoredType) -> Res<Dtype> {
                 if m.offset != at {
                     return Err(Error::rejected(format!("the member {:?} is not packed", m.name)));
                 }
-                let d = of(&m.of)?;
+                let mut d = of(&m.of)?;
                 if d.trailing.is_some() {
                     return Err(Error::rejected(format!("the member {:?} is bytes", m.name)));
                 }
@@ -62,13 +99,13 @@ pub fn of(t: &StoredType) -> Res<Dtype> {
                     order = Some(o);
                 }
                 at = at.checked_add(d.item).ok_or_else(|| Error::rejected("a structure past 2^64 bytes"))?;
-                fields.push(json!({"name": m.name, "data_type": d.zarr}));
-                fill.insert(m.name.clone(), d.fill);
+                fields.push(object([("name", json!(m.name)), ("data_type", std::mem::take(&mut d.zarr))]));
+                fill.insert(m.name.clone(), std::mem::take(&mut d.fill));
             }
             if at != *size {
                 return Err(Error::rejected("a structure with padding at its end"));
             }
-            simple(json!({"name": "struct", "configuration": {"fields": fields}}), order, J::Object(fill))
+            simple(object([("name", json!("struct")), ("configuration", object([("fields", J::Array(fields))]))]), order, J::Object(fill))
         }
         StoredType::Logical { logical, storage } => match (logical, &**storage) {
             (Logical::Bool, _) => simple(json!("bool"), None, json!(false)),
@@ -114,6 +151,31 @@ mod tests {
 
     fn member(name: &str, offset: u64, of: StoredType) -> Member {
         Member { name: name.into(), offset, of }
+    }
+
+    /// A structure far deeper than any default bound lets a source's nest is presented, its data
+    /// type and fill value nested as deep, and copied, compared and dropped, on a thread with a
+    /// small stack.
+    #[test]
+    fn a_deep_structure_is_presented_a_level_at_a_time() {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+            let n = 5_000;
+            let mut t = int(8, false, None);
+            for _ in 0..n {
+                t = StoredType::Struct { size: 1, members: vec![member("a", 0, t)] };
+            }
+            let d = of(&t).unwrap();
+            assert_eq!((d.item, d.little, d.trailing), (1, None, None));
+            let text = crate::infra::deep::to_text(&d.zarr);
+            assert_eq!(text.matches(r#"{"name":"struct","configuration":{"fields":[{"name":"a","data_type":"#).count(), n);
+            assert_eq!(crate::infra::deep::to_text(&d.fill), format!("{}0{}", r#"{"a":"#.repeat(n), "}".repeat(n)));
+            let copy = d.clone();
+            assert!(copy == d);
+            let zarr = copy.take_zarr();
+            assert_eq!(crate::infra::deep::to_text(&zarr), text);
+            drop_json(zarr);
+            drop(d);
+        }).unwrap().join().unwrap();
     }
 
     fn refused(t: StoredType) -> String {

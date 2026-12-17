@@ -201,8 +201,11 @@ bytes read before it; and its registry entry (`formats/<name>/profile.json`) the
 `sniff`. The signatures and detectors are tested in ascending precedence, those of equal
 precedence in order of the profiles' names, and the first that matches chooses the profile: a
 profile whose files are also another's precedes it (NDPI's and QPTIFF's detectors precede TIFF's
-signature). A detector that needs more than 16 rounds of reads in all is not cheap: the file is
-rejected, and may be read by naming its profile ([§1.7](#17-named-inputs-and-layouts)). When none
+signature). Choosing reads within the caller's limits ([§1.10](#110-limits)): each range read is a
+request of the run's, charged to `requests` and `bytes_read` as it is made, and a detector that needs
+more rounds of reads in all than `choose_rounds` (16 unless the caller sets it) is not cheap: the
+file is refused naming the limit, and is read by naming its profile, which is then not chosen
+([§1.7](#17-named-inputs-and-layouts)), or with the limit raised. When none
 matches, the same is done with the late signatures of those documents that state one, tests on
 `L`, the file's first `min(65600, size)` bytes. A host that reads no further than a signature needs reads `H` first, and
 `L` only then. A file that no signature matches, and whose first bytes are a gzip member's
@@ -681,11 +684,9 @@ The metadata documents of a store (N5's `attributes.json`, Zarr's
   space, tab, LF and CR). There are no other literals: `NaN`, `Infinity`,
   comments and trailing commas reject the input. Arrays and objects MUST
   NOT nest more than 256 deep (a top-level object is depth 1), or the limit `json_depth` a caller
-  sets. Past either limit, the input is refused as [§1.10](#110-limits) says, naming it. A document
-  that a profile leaves out where it cannot be read, in place of rejecting the input (a node's below
-  the root, say), is left out past 2^24 bytes or 256 levels whatever limits a caller sets, so that
-  raising them leaves out no other document; one within those but past a lower limit the caller set
-  is refused, naming it. These limits hold for the document as the store has it: refkv's own text
+  sets. Past either limit, the input is refused as [§1.10](#110-limits) says, naming it, whatever
+  the document (a node's below the root too): no document is left out to stay within them. These
+  limits hold for the document as the store has it: refkv's own text
   of a document it read within them (its numbers written again), read back to present it, is held
   to no bound on its bytes, and to its levels only as the document was.
 - Every number is converted to binary64 by correct rounding ([§1.3](#13-arithmetic)), and a
@@ -972,16 +973,21 @@ refkv's own limits have plain names:
 | `manifest` | the manifest's bytes beyond the chunk map's ([stored-array.md §4.3](stored-array.md#43-the-manifest)), which a host asks an IR for | `2^26 + 16 × Z` |
 | `arrays` | the arrays table's bytes ([stored-array.md §4.4](stored-array.md#44-the-arrays-table)), which a host asks an IR for | `2^26 + 16 × Z` |
 | `files` | the files a run probes beside the named one ([§1.9](#19-sources-beside-the-input), **Bounds**) | `2^16` |
-| `requests` | a run's requests | a file: `2^20 + floor(Z / 64)`; a store: `2^20 + 4 × o` |
+| `requests` | a run's requests, choosing a file's profile's among them ([§1.2](#12-input)) | a file: `2^20 + floor(Z / 64)`; a store: `2^20 + 4 × o` |
 | `bytes_read` | the bytes a run's requests read | `2^24 + 2 × Z` |
 | `json_bytes` | the bytes of a JSON document a store's profile reads ([§1.6](#16-json-documents)) | `2^24` |
 | `json_depth` | how deep the arrays and objects of such a document nest | `256` |
+| `choose_rounds` | the rounds of reads choosing a file's profile takes ([§1.2](#12-input)) | `16` |
 
 A format's limits have its profile's name before theirs, `<profile>.<name>` (`tiff.max_ifds`,
 `hdf5.walk_depth`, `lif.max_depth`). Each is a limit of the profile's source model that the model's
 `budgets` names, with what it bounds (`rust/refkv-core/src/formats/<m>/schema.json`), and each
 format's document gives its own, with their defaults, where it states its limits. Python's
-`refkv._core.LIMITS` lists every name, refkv's own first.
+`refkv._core.LIMITS` lists every name, refkv's own first. Each other limit of a source model is
+one no caller sets, which the model's `fixed` names with its kind and why: a bound the format's own
+specification or its ecosystem sets, or a constant of the format (`spec`); a bound of refkv's
+output (`output`), which the projection holds a description to; or a setting of how refkv reads or
+lays out its output, which changes no description (`design`).
 
 A format may raise a default of refkv's for its own sources where its profile needs more (ND2's
 `records` by what its decode limits allow); a limit the caller sets is that value, raised by
@@ -1013,15 +1019,12 @@ how deep an input nests (`json_depth`, `vsi.max_depth`, `dicom.max_depth`, `nd2.
 allows is read, described and written as a shallow one is, using memory as it deepens. The wasm32
 module reads within its own stack, which a raised limit does not grow.
 
-**Bounds read around.** A few bounds mark a part of the description unread, or leave a node out,
-in place of refusing the source (an HDF5 dataset of strings or references past 2^20 strings or
-2^26 bytes, a Zarr store's documents below its root that its format's document says it leaves
-out past 2^24 bytes or 256 levels, an HDF5 store's linked file whose hierarchy is not presented within
-the default limits, which is not followed, and the other bounds a format's document says it reads
-around); the output rejects such a part only where it presents it. Each is a fixed bound, the default of the limit beside it, whatever the caller's limits, so that
-no limit changes how a source within it is described: a limit raised past it reads no further
-there, and a part within it past a caller's lower limit refuses the source with that limit's budget
-error when it is read.
+**No bound reads around.** No bound changes how a source within the limits is parsed or
+described: a bound a valid source can pass is a budget, which refuses the source past it with its
+budget error, and with the limit raised the source is read in full; every other bound is fixed, the
+format's own specification's, an output's rule or how refkv lays out its output. A part of the
+description is never marked unread, left out, or held as bytes in place of its decoding, nor a walk
+stopped or a link left unfollowed, to stay within a bound.
 
 ## 2. The Zarr layout
 

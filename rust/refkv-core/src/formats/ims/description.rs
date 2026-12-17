@@ -71,6 +71,8 @@ pub struct Channel {
     pub color_table_length: Option<String>,
     /// the color table, as text, when the color is not decided without it
     pub color_table: Option<String>,
+    /// the bytes of the data of the dataset that holds the color table; None for an attribute's
+    pub color_table_size: Option<u64>,
     pub color_range: Option<Vec<f64>>,
 }
 

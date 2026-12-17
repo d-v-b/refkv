@@ -2,6 +2,7 @@
 profile (revision 25), the references to the file, and hostile probes (huge extension counts,
 an esize past the voxel data, a negative esize, dimensions past the file)."""
 
+import gzip
 import json
 import os
 import struct
@@ -29,7 +30,9 @@ from refkv_reference import _legacy_common, virtualize  # the frozen reference (
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, integer
-from refkv.zarrify import Rejected
+from refkv.build import read
+from refkv.errors import BudgetExceeded
+from refkv.zarrify import Rejected, zarrify
 
 NIIS = sorted(paths.of("nifti").fixtures.glob("*.nii"))
 
@@ -247,6 +250,16 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     assert out.refs[f"refkv_source/objects/{header.name}"] == [("object", header.name, 0, header.stat().st_size)]
 
 
+@pytest.mark.parametrize("header", PAIRS, ids=lambda p: p.name)
+def test_a_pair_reads_one_file_beside_its_header(header):
+    """A pair's header reads one file beside it, its image (the limit `files`, which its budgets'
+    exemption counts on): read within `files` of 1 as at the default, and refused at 0."""
+    assert via_named(header)[1].refs == zarrify_input(str(header), limits={"files": 1})[1].refs
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify_input(str(header), limits={"files": 0})
+    assert e.value.limit == "files"
+
+
 def pair_values(array: np.ndarray) -> np.ndarray:
     """nibabel's values as a plain array: the samples of a color type, each as a value."""
     if array.dtype.names is None:
@@ -256,3 +269,40 @@ def pair_values(array: np.ndarray) -> np.ndarray:
 
 def via_named(path: Path, chunking: _core.Chunking | None = None) -> tuple[str, Any]:
     return zarrify_input(str(path), chunking=chunking)
+
+
+def test_a_gzipped_files_chain_is_read_within_its_budget(tmp_path):
+    """§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>: a gzipped
+    file whose extension chain takes 1.5 MiB, past the default `nifti.gzip_chain`, a comment at its
+    end. At the default the input is refused, naming the budget; raised, the chain is read to its end
+    and the description holds every extension, the comment's text with it. A chain of exactly the
+    budget's bytes, padding after it, is read at the default."""
+    big = struct.pack("<ii", 1 << 19, 4) + bytes((1 << 19) - 8)
+    comment = struct.pack("<ii", 16, 6) + b"the end\0"
+    chain = big * 3 + comment
+    path = tmp_path / "c.nii.gz"
+    path.write_bytes(gzip.compress(nifti1(chain, 352 + len(chain)), mtime=0))
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(path))
+    assert e.value.limit == "nifti.gzip_chain"
+    for most in (1 << 21, 2**64 - 1):
+        with read(path, limits={"nifti.gzip_chain": most}) as parsed:
+            extensions = parsed.description["gzip"]["extensions"]
+        assert [x["esize"] for x in extensions] == [1 << 19] * 3 + [16], most
+        assert extensions[-1]["data"] == "the end", most
+    exact = tmp_path / "e.nii.gz"
+    exact.write_bytes(gzip.compress(nifti1(big * 2, 352 + 2 * len(big) + 64), mtime=0))
+    with read(exact) as parsed:
+        assert [x["esize"] for x in parsed.description["gzip"]["extensions"]] == [1 << 19] * 2
+
+
+def test_a_gzipped_file_whose_stream_ends_inside_its_chain_is_rejected(tmp_path):
+    """§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>: a gzipped
+    file whose first extension declares 3 MiB, past the default `nifti.gzip_chain`, but whose stream
+    ends 400 bytes in. The stream is read to where it ends, past no budget, and the file is too
+    short: rejected, not refused."""
+    path = tmp_path / "t.nii.gz"
+    path.write_bytes(gzip.compress(nifti1(struct.pack("<ii", 3 << 20, 4), 4 << 20)[:400], mtime=0))
+    with pytest.raises(Rejected) as e:
+        zarrify(str(path))
+    assert not isinstance(e.value, BudgetExceeded)

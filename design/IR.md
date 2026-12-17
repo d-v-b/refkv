@@ -203,7 +203,7 @@ directory, `3.0`, `3.1`, … after a `.`), which a parser may fold into runs.
 length is **held**: the leaves among its descendants partition `[0, s)` of its bytes, as
 the leaves of a file IR partition its source ([§1](#1-elements)'s coverage and injectivity,
 for each object), and the IR holds its bytes. A store's documents (an N5 `attributes.json`, a Zarr
-`.zarray`, `.zgroup` or `.zattrs`, a SAFE manifest) are held. An object with a
+`.zarray`, `.zgroup` or `.zattrs`, a SAFE product's metadata) are held. An object with a
 length and no children is **referenced**: it is a leaf, which claims its whole
 source; the IR holds nothing of it. An
 object whose size is 0 is **empty**: no element in it has a length.

@@ -339,11 +339,11 @@ pub fn decode_refs(s: &str) -> String {
     out
 }
 
-pub const MAX_XML_DEPTH: usize = 100;
-
 /// An element of a variant document: its name, its span, and either its value
-/// attribute (runtype, value, raw span) or its child elements.
-#[derive(Debug, Clone)]
+/// attribute (runtype, value, raw span) or its child elements. As deep as the document nests its
+/// elements (a limit the caller may raise), it is copied a level at a time
+/// (`crate::infra::deep`) and dropped with its levels' children held in a list; its debug form is
+/// its own level's, its children counted.
 pub struct El {
     pub name: String,
     pub span: (usize, usize),
@@ -351,28 +351,65 @@ pub struct El {
     pub children: Vec<El>,
 }
 
+impl Clone for El {
+    fn clone(&self) -> El {
+        crate::infra::deep::grow(|| El { name: self.name.clone(), span: self.span, value: self.value.clone(), children: self.children.clone() })
+    }
+}
+
+impl std::fmt::Debug for El {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("El")
+            .field("name", &self.name)
+            .field("span", &self.span)
+            .field("value", &self.value)
+            .field("children", &self.children.len())
+            .finish()
+    }
+}
+
+impl Drop for El {
+    fn drop(&mut self) {
+        let mut held = std::mem::take(&mut self.children);
+        while let Some(mut e) = held.pop() {
+            held.append(&mut e.children);
+        }
+    }
+}
+
+/// A variant document whose elements nest deeper than the levels it is read within.
+#[derive(Debug, PartialEq)]
+pub struct TooDeep;
+
 /// The `variant` document element, or None when the chunk is not a variant
 /// document (not UTF-8, mismatched or missing end tags, content after the
-/// document element, another document element, a `variant` with a value, or
-/// nesting past 100).
-pub fn variant(data: &[u8]) -> Option<El> {
-    let x = std::str::from_utf8(data).ok()?;
+/// document element, another document element, a `variant` with a value); an element of a
+/// document whose element is a `variant` without a value, nested deeper than `most` levels (the
+/// `variant` element at level 0), is `TooDeep`, whatever follows it. A document whose element is
+/// anything else is None at any depth, so it is never `TooDeep`.
+pub fn variant(data: &[u8], most: usize) -> Result<Option<El>, TooDeep> {
+    let Ok(x) = std::str::from_utf8(data) else { return Ok(None) };
     let mut stack: Vec<El> = Vec::new();
     let mut root: Option<El> = None;
     for t in tags(x) {
         if root.is_some() {
-            return None;
+            return Ok(None);
         }
         let el = if t.is_end {
             if stack.last().map(|e| e.name.as_str()) != Some(t.name.as_str()) {
-                return None;
+                return Ok(None);
             }
             let mut e = stack.pop().unwrap();
             e.span.1 = t.end;
             e
         } else {
-            if stack.len() > MAX_XML_DEPTH {
-                return None;
+            // the document element: a document of any other is not a variant document, however
+            // deep it nests
+            if stack.is_empty() && (t.name != "variant" || t.attr("value").is_some()) {
+                return Ok(None);
+            }
+            if stack.len() > most {
+                return Err(TooDeep);
             }
             let value = t
                 .attr("value")
@@ -398,10 +435,10 @@ pub fn variant(data: &[u8]) -> Option<El> {
         } else if el.name == "variant" && el.value.is_none() {
             root = Some(el);
         } else {
-            return None;
+            return Ok(None);
         }
     }
-    if stack.is_empty() { root } else { None }
+    Ok(if stack.is_empty() { root } else { None })
 }
 
 // ---- values (formats/nd2/spec.md §5.1
@@ -540,4 +577,54 @@ pub fn decimal_value(v: &str, positive: bool) -> Option<f64> {
     }
     let x: f64 = v.parse().ok()?;
     (x.is_finite() && (x > 0.0 || !positive)).then_some(x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `levels` elements `<e>` nested in the `variant` element, a value at the bottom.
+    fn nested(levels: usize) -> String {
+        format!("<variant>{}<v runtype=\"lx_int32\" value=\"1\"/>{}</variant>", "<e>".repeat(levels), "</e>".repeat(levels))
+    }
+
+    #[test]
+    fn a_variant_reads_within_its_levels() {
+        // the bottom value is at level `levels + 1`
+        let el = variant(nested(3).as_bytes(), 4).unwrap().unwrap();
+        assert_eq!(el.name, "variant");
+        let mut e = &el;
+        for _ in 0..3 {
+            e = &e.children[0];
+        }
+        assert_eq!(e.children[0].value.as_ref().map(|v| v.1.as_str()), Some("1"));
+        // as deep as raised levels allow, and not a variant document where it is not one
+        assert!(variant(nested(5000).as_bytes(), 5001).unwrap().is_some());
+        for not_one in [&b"<variant><e></variant>"[..], b"<other/>", &[0xff]] {
+            assert!(matches!(variant(not_one, 4), Ok(None)));
+        }
+    }
+
+    #[test]
+    fn a_variant_nested_past_its_levels_is_too_deep() {
+        assert_eq!(variant(nested(3).as_bytes(), 3).err(), Some(TooDeep));
+        // whatever follows the element past them
+        assert_eq!(variant(format!("{}<", nested(3)).as_bytes(), 3).err(), Some(TooDeep));
+    }
+
+    #[test]
+    fn a_document_of_another_element_is_none_however_deep() {
+        let other = format!("<other>{}</other>", "<e>".repeat(10) + &"</e>".repeat(10));
+        assert!(matches!(variant(other.as_bytes(), 3), Ok(None)));
+        let valued = format!("<variant value=\"1\">{}</variant>", "<e>".repeat(10) + &"</e>".repeat(10));
+        assert!(matches!(variant(valued.as_bytes(), 3), Ok(None)));
+    }
+
+    #[test]
+    fn a_deep_element_is_debugged_at_its_own_level() {
+        let text = nested(3);
+        let el = variant(text.as_bytes(), 4).unwrap().unwrap();
+        let want = format!(r#"El {{ name: "variant", span: (0, {}), value: None, children: 1 }}"#, text.len());
+        assert_eq!(format!("{el:?}"), want);
+    }
 }

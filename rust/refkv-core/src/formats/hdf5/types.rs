@@ -8,23 +8,42 @@
 
 use crate::error::Error;
 
-use super::{bad, le, R};
+use super::{bad, le, over, DATATYPE_DEPTH, R};
 use crate::infra::number::{float_json, int_json, int_of};
 use crate::infra::text::text_json;
 use crate::stored_type::{Encoding, End, EnumMember, Logical, Member as TypeMember, Order, StoredType};
 use serde_json::{json, Map, Value as J};
+use crate::infra::deep::{grow, object};
 
-/// Compounds, enumerations, arrays and sequences nest at most this deep.
-const MAX_DEPTH: usize = 16;
-
-/// A datatype message, decoded.
-#[derive(Debug, Clone, PartialEq)]
+/// A datatype message, decoded. Its datatypes nest as deep as the budget `hdf5.max_datatype_depth`
+/// lets them, which a caller raises: each level's copy, comparison and drop runs through
+/// [`crate::infra::deep::grow`], as each of the walks below does.
+#[derive(Debug)]
 pub struct Dt {
     pub version: u8,
     pub size: u64,
     pub kind: Kind,
     /// the message's length in bytes
     pub len: usize,
+}
+
+impl Clone for Dt {
+    fn clone(&self) -> Dt {
+        grow(|| Dt { version: self.version, size: self.size, kind: self.kind.clone(), len: self.len })
+    }
+}
+
+impl PartialEq for Dt {
+    fn eq(&self, other: &Dt) -> bool {
+        grow(|| self.version == other.version && self.size == other.size && self.len == other.len && self.kind == other.kind)
+    }
+}
+
+impl Drop for Dt {
+    fn drop(&mut self) {
+        let kind = std::mem::replace(&mut self.kind, Kind::Time);
+        grow(|| drop(kind));
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -65,14 +84,22 @@ fn name_at(d: &[u8], p: usize, pad: bool) -> R<(Vec<u8>, usize)> {
     Ok((d[p..p + e].to_vec(), next))
 }
 
-/// The datatype message at the start of `d`.
-pub fn parse(d: &[u8]) -> R<Dt> {
-    parse_at(d, 0)
+/// The datatype message at the start of `d`, its compounds, enumerations, arrays and sequences
+/// nested at most `max` levels deep: deeper refuses the input, naming the budget
+/// `hdf5.max_datatype_depth` (formats/hdf5/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>).
+pub fn parse(d: &[u8], max: u64) -> R<Dt> {
+    parse_at(d, 0, max)
 }
 
-fn parse_at(d: &[u8], depth: usize) -> R<Dt> {
-    if depth > MAX_DEPTH {
-        return bad("datatypes nested too deep");
+fn parse_at(d: &[u8], depth: u64, max: u64) -> R<Dt> {
+    grow(|| parse_level(d, depth, max))
+}
+
+/// [`parse_at`], a level of it.
+fn parse_level(d: &[u8], depth: u64, max: u64) -> R<Dt> {
+    if depth > max {
+        return over(DATATYPE_DEPTH, format!("datatypes nested more than {max} levels deep"));
     }
     let cv = le(d, 0, 1)?;
     let (version, cls) = ((cv >> 4) as u8, (cv & 15) as u8);
@@ -131,7 +158,7 @@ fn parse_at(d: &[u8], depth: usize) -> R<Dt> {
                         o
                     }
                 };
-                let dt = parse_at(d.get(r..).unwrap_or(&[]), depth + 1)?;
+                let dt = parse_at(d.get(r..).unwrap_or(&[]), depth + 1, max)?;
                 q = r + dt.len;
                 members.push(Member { name, offset, dt });
             }
@@ -146,7 +173,7 @@ fn parse_at(d: &[u8], depth: usize) -> R<Dt> {
             }
         }
         8 => {
-            let base = parse_at(d.get(p..).unwrap_or(&[]), depth + 1)?;
+            let base = parse_at(d.get(p..).unwrap_or(&[]), depth + 1, max)?;
             let count = (bits & 0xFFFF) as usize;
             let mut q = p + base.len;
             let mut names = Vec::with_capacity(count.min(1024));
@@ -164,7 +191,7 @@ fn parse_at(d: &[u8], depth: usize) -> R<Dt> {
             (Kind::Enum { base: Box::new(base), members }, q + count * w)
         }
         9 => {
-            let base = parse_at(d.get(p..).unwrap_or(&[]), depth + 1)?;
+            let base = parse_at(d.get(p..).unwrap_or(&[]), depth + 1, max)?;
             let len = p + base.len;
             (Kind::Vlen { string: bits & 15 == 1, pad: ((bits >> 4) & 15) as u8, utf8: (bits >> 8) & 15 == 1, base: Box::new(base) }, len)
         }
@@ -179,7 +206,7 @@ fn parse_at(d: &[u8], depth: usize) -> R<Dt> {
             if version < 3 {
                 q += 4 * rank;
             }
-            let base = parse_at(d.get(q..).unwrap_or(&[]), depth + 1)?;
+            let base = parse_at(d.get(q..).unwrap_or(&[]), depth + 1, max)?;
             let len = q + base.len;
             (Kind::Array { dims, base: Box::new(base) }, len)
         }
@@ -215,7 +242,7 @@ pub fn plain(dt: &Dt) -> bool {
 /// compound's end). An enumeration's name that is not UTF-8 is read as Latin-1, as
 /// `describe` reads it.
 pub fn stored_type(dt: &Dt) -> Option<StoredType> {
-    let t = typed(dt)?;
+    let t = grow(|| typed(dt))?;
     (t.problem().is_none() && t.bytes() == Some(dt.size)).then_some(t)
 }
 
@@ -428,6 +455,11 @@ pub fn as_f64(dt: &Dt, b: &[u8]) -> Option<f64> {
 /// none (formats/hdf5/spec.md §6
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>).
 pub fn value_json(dt: &Dt, b: &[u8], look: &dyn Lookup) -> Option<J> {
+    grow(|| value_level(dt, b, look))
+}
+
+/// [`value_json`], a level of it.
+fn value_level(dt: &Dt, b: &[u8], look: &dyn Lookup) -> Option<J> {
     if b.len() as u64 != dt.size {
         return None;
     }
@@ -496,6 +528,11 @@ pub fn values_json(dt: &Dt, dims: &[u64], data: &[u8], look: &dyn Lookup) -> Opt
 /// A description of `dt` as JSON, for the source metadata (formats/hdf5/spec.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#7-source-metadata>).
 pub fn describe(dt: &Dt) -> J {
+    grow(|| describe_level(dt))
+}
+
+/// [`describe`], a level of it.
+fn describe_level(dt: &Dt) -> J {
     let order = |big: bool| if big { "big" } else { "little" };
     let mut d = match &dt.kind {
         Kind::Int { big, signed, offset, precision } => json!({"class": "integer", "order": order(*big), "signed": signed, "offset": offset, "precision": precision}),
@@ -504,8 +541,8 @@ pub fn describe(dt: &Dt) -> J {
         Kind::Str { pad, cset } => json!({"class": "string", "padding": pad_name(*pad), "charset": if *cset == 1 { "utf-8" } else { "ascii" }}),
         Kind::Bitfield { big, offset, precision } => json!({"class": "bitfield", "order": order(*big), "offset": offset, "precision": precision}),
         Kind::Opaque { tag } => json!({"class": "opaque", "tag": tag}),
-        Kind::Compound(members) => json!({"class": "compound", "members": members.iter().map(|m| json!({
-            "name": text_json(&m.name), "offset": m.offset, "datatype": describe(&m.dt)})).collect::<Vec<_>>()}),
+        Kind::Compound(members) => object([("class", json!("compound")), ("members", J::Array(members.iter().map(|m| object([
+            ("name", text_json(&m.name)), ("offset", json!(m.offset)), ("datatype", describe(&m.dt))])).collect()))]),
         Kind::Reference { kind } => json!({"class": "reference", "kind": match kind { 0 => "object", 1 => "region", _ => "other" }}),
         Kind::Enum { base, members } => {
             let w = base.size as usize;
@@ -517,13 +554,13 @@ pub fn describe(dt: &Dt) -> J {
                 };
                 m.insert(crate::infra::text::utf8_or_latin1(name), value);
             }
-            json!({"class": "enum", "base": describe(base), "members": m})
+            object([("class", json!("enum")), ("base", describe(base)), ("members", J::Object(m))])
         }
         Kind::Vlen { string: true, pad, utf8, .. } => {
             json!({"class": "vlen_string", "padding": pad_name(*pad), "charset": if *utf8 { "utf-8" } else { "ascii" }})
         }
-        Kind::Vlen { base, .. } => json!({"class": "vlen_sequence", "base": describe(base)}),
-        Kind::Array { dims, base } => json!({"class": "array", "dims": dims, "base": describe(base)}),
+        Kind::Vlen { base, .. } => object([("class", json!("vlen_sequence")), ("base", describe(base))]),
+        Kind::Array { dims, base } => object([("class", json!("array")), ("dims", json!(dims)), ("base", describe(base))]),
     };
     d["size"] = json!(dt.size);
     d
@@ -542,6 +579,38 @@ fn pad_name(p: u8) -> &'static str {
 mod tests {
     use super::*;
     use crate::stored_type::FloatFormat;
+    use crate::formats::hdf5::Fail;
+
+    /// A datatype message at the default depth.
+    fn parse(d: &[u8]) -> R<Dt> {
+        super::parse(d, 16)
+    }
+
+    /// Datatypes nest as deep as the budget, and one level more refuses, naming it.
+    #[test]
+    fn datatypes_nest_within_the_budget() {
+        // an array of one element, `levels` arrays deep, of a 1-byte integer
+        let nested = |levels: usize| {
+            let mut d = int(1, false);
+            for _ in 0..levels {
+                let mut a = head(10, 0, 1);
+                a.extend_from_slice(&[1, 0, 0, 0]);
+                a.extend_from_slice(&1u32.to_le_bytes());
+                a.extend_from_slice(&[0, 0, 0, 0]);
+                a.extend_from_slice(&d);
+                d = a;
+            }
+            d
+        };
+        assert!(super::parse(&nested(3), 3).is_ok());
+        let refused = super::parse(&nested(4), 3).err().unwrap();
+        assert!(matches!(&refused, Fail::Bad(e) if *e == Error::over(DATATYPE_DEPTH, "datatypes nested more than 3 levels deep")), "{refused:?}");
+        // raised, a datatype 500 levels deep is read, copied, compared and typed
+        let deep = super::parse(&nested(500), 500).unwrap();
+        assert_eq!(deep.clone(), deep);
+        assert!(matches!(stored_type(&deep), Some(StoredType::Array { .. })));
+        assert_eq!(describe(&deep)["class"], "array");
+    }
 
     /// A datatype message's 8-byte header: class and version 1, bit fields, size.
     fn head(cls: u8, bits: u32, size: u32) -> Vec<u8> {

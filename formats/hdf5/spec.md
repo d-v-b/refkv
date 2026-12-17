@@ -274,7 +274,7 @@ reads, literals around the range of its stored bytes `R` (without a checksum), w
 
 | filter skipped | the chunk's parts |
 |---|---|
-| deflate | a zlib stream ([RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)): the literal `78 01`, for each run of at most 65535 bytes of `R` in turn a stored block's header ([RFC 1951](https://www.rfc-editor.org/rfc/rfc1951), section 3.2.4) and the run, then the literal Adler-32 of `R`, big-endian. The profile reads `R` for it, at most 2^26 bytes of such chunks a dataset |
+| deflate | a zlib stream ([RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)): the literal `78 01`, for each run of at most 65535 bytes of `R` in turn a stored block's header ([RFC 1951](https://www.rfc-editor.org/rfc/rfc1951), section 3.2.4) and the run, then the literal Adler-32 of `R`, big-endian. The profile reads `R` for it: such chunks of a dataset of more than 2^26 bytes in all refuse the input ([§8.3](#83-checks)) |
 | LZF | for each run of at most 32 bytes of `R` in turn a literal control byte, the run's length less 1, and the run, for `R` of at most 2^16 bytes |
 | zstd | a frame ([RFC 8878](https://www.rfc-editor.org/rfc/rfc8878)): the literal magic number, the descriptor `E0` and `R`'s length (8 bytes, little-endian), then for each run of at most 2^17 bytes in turn its raw block's 3-byte header and the run |
 | LZ4 | the literal `R`'s length (8 bytes, big-endian) and twice more (4 bytes, big-endian; a block stored when its length is the block size), then `R` |
@@ -541,7 +541,7 @@ The profile reads HDF5 by the subset of
 - **Data layouts** of classes 0 (compact) and 1 (contiguous) and 2 (chunked, with any fill
   value) are read for every dataset; class 3 (virtual) is recognized and not read further, and the
   external data files message (type 0x07) is read as [§8.6](#86-external-files) says.
-- **Datatypes** of every class (versions 1 to 5) are decoded whole, nested at most 16 levels deep: a
+- **Datatypes** of every class (versions 1 to 5) are decoded whole, however deep they nest: a
   compound's members, an enumeration's members and values, an array's dimensions, a sequence's
   base; the revised references of version 4 are recognized and not decoded. A datatype message
   that does not decode rejects the input ([§8.3](#83-checks)).
@@ -582,7 +582,7 @@ chunk index, and the storage of a presented dataset of strings, references or re
   decode: of a class 0 to 10 (`unsupported datatype class n`) and a version 1 to 5
   (`unsupported datatype message version n`), its fields within the message (`a datatype runs
   past its message`, `a datatype member's name runs past its message`), its members, bases and
-  elements nested at most 16 levels below it (`datatypes nested too deep`), and no member
+  elements nested at most `hdf5.max_datatype_depth` levels below it (below), and no member
   of a version 1 compound with dimensions (`a compound member with dimensions (datatype
   version 1)`).
 - **Attributes:** an attribute's data lies within its message (`attribute <name>: its data runs
@@ -595,21 +595,34 @@ chunk index, and the storage of a presented dataset of strings, references or re
   ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), its message ending ` (limit
   "hdf5.<key>")`: at most 131072 objects (`hdf5.max_objects`; `budget: more than 131072
   objects`); no object more than 64 links deep (`hdf5.walk_depth`; `budget: objects more than 64
-  links deep`); the references ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
-- **Elements read:** the profile reads the elements of a dataset of strings, references or records
-  of at most 2^26 bytes, and of a dataset of strings within the first 2^20 strings of the string
-  datasets whose elements it decodes, in canonical order, presented or not
-  ([§8.7](#87-the-description)). Past either, whatever limits a caller sets, the dataset is
-  described as not read (`unread`: `a dataset of strings or references of more than 67108864
-  bytes`, `more than 1048576 strings`), which rejects the input only where the hierarchy presents
-  the dataset. Within them, a dataset past a lower value a caller sets of the budget
-  `hdf5.max_storage_bytes` or `hdf5.max_strings` refuses the input (`budget: a dataset of strings
-  or references of more than <n> bytes (limit "hdf5.max_storage_bytes")`, `budget: more than <n>
-  strings (limit "hdf5.max_strings")`), as do more than that many strings presented in all.
+  links deep`); at most 2^26 bytes of a dataset's chunks that deflate skipped, which the profile
+  reads for their Adler-32s ([§3.2](#32-chunks); `hdf5.max_skipped_bytes`; `budget: the chunks
+  deflate skipped of a dataset are more than 67108864 bytes`); and the HDF5 reader's, which bound
+  the structures it reads for every profile that reads HDF5 ([ims.md §7](../ims/spec.md#7-ims-profile)
+  among them): at most 1000 blocks of an object header (`hdf5.max_header_blocks`; `budget: an object
+  header of more than 1000 blocks`), no version 2 B-tree more than 16 levels deep
+  (`hdf5.max_btree2_depth`; `budget: a version 2 B-tree more than 16 levels deep`), and no datatype
+  nested more than 16 levels deep (`hdf5.max_datatype_depth`; `budget: datatypes nested more than 16
+  levels deep`); a structure past one refuses the input wherever the walk reads it; and the
+  [layout plugin](../../docs/layout-plugins.md) `refkv.experimental-virtualizarr`'s, which presents
+  a node at each path a link reaches it by: no presentation, links followed, of more than 8 times
+  the work of presenting the file's own nodes and parsing its links' paths, or of 2^23 units where
+  that is more (`hdf5.layout_work`), and no link presenting a node more than 64 groups deep, or
+  than the file's own nodes where they are deeper (`hdf5.layout_depth`; `budget: a link that
+  presents an HDF5 node more than 64 groups deep`, then `, and deeper than the file's own nodes,
+  <m> groups deep` where they are deeper, their depth, past which the limit is raised); the
+  references
+  ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
+- **Elements read:** the profile reads the elements of every dataset of strings, references or
+  records whose elements it decodes, in canonical order, presented or not
+  ([§8.7](#87-the-description)). A dataset of more than 2^26 bytes refuses the input
+  (`hdf5.max_storage_bytes`; `budget: a dataset of strings or references of more than 67108864
+  bytes`), as do more than 2^20 strings in the string datasets read so far (`hdf5.max_strings`;
+  `budget: more than 1048576 strings`) or presented in all; raised, the dataset is read, where one
+  buffer of the platform holds its bytes (a 32-bit platform's may not), and otherwise rejected (`a
+  dataset of strings or references of <n> bytes, more than one buffer holds`).
 
-These limits bound what is read without rejecting: the walk reads at most 4096 of the global
-heap collections that one object's attributes name; and a node's attributes
-take at most 2^16 bytes ([§6](#6-attributes), **Budget**).
+A node's attributes take at most 2^16 bytes ([§6](#6-attributes), **Budget**), an output rule.
 
 No datatype that decodes, and no filter or layout, rejects the input: [§7.4](#74-what-is-not-presented)
 records those the profile does not present.
@@ -658,11 +671,10 @@ at and below the link's path in that file, with the file's attributes, codecs an
 own object. One level is followed: the external links and external storage of a file a link names
 stay recorded. A file that does not read as HDF5 ([§8.3](#83-checks)), or that is an Imaris file
 ([§8.1](#81-choosing-the-profile)), and a path it does not present, leave the link recorded. The
-file is read within the caller's limits, and a budget its reading passes refuses the input, naming
-it ([§8.3](#83-checks)). Of a file that reads, one whose hierarchy is not presented within the
-default limits leaves the link recorded, whatever the caller's
-([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), and one presented within them but past
-a lower limit the caller set refuses the input, naming it.
+file is read within the caller's limits, and a budget its reading or its hierarchy passes refuses
+the input, naming it ([§8.3](#83-checks), [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits));
+raised, the link is followed. Of a file that reads, one whose hierarchy rejects it leaves the link
+recorded.
 References and hard and soft links name paths of the found file, which the hierarchy does not hold,
 so that a dataset of object references or a compound with a reference member is not presented, nor
 is an attribute `_LINKS` or an attribute holding a reference: each is recorded as

@@ -113,13 +113,14 @@ fn vdata(p: &mut Pass, r: u16, h: &Vh, vhs: &BTreeMap<u16, Vh>) -> R<d::Vdata> {
 
 /// An attribute's bytes and its value, where the profile reads them (formats/hdf4/spec.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>): of one field,
-/// not interlaced, of at most `attribute_bytes`, its records stored as they are. The value is a
+/// not interlaced, its records stored as they are; one of more than the budget
+/// `hdf4.attribute_bytes` refuses the input. The value is a
 /// `char8` field's text, all of it, NULs too; a number type's numbers, in a list; or null for
 /// another type.
 fn attribute_value(p: &mut Pass, r: u16, h: &Vh) -> R<Option<(Vec<u8>, J)>> {
     let [(_, ty, isize, _, order)] = h.fields[..] else { return Ok(None) };
     let total = isize as u64 * h.nvert as u64;
-    if total > p.limit("attribute_bytes") || h.interlace != 0 || ty & !0x40ff != 0 {
+    if h.interlace != 0 || ty & !0x40ff != 0 {
         return Ok(None);
     }
     let l = match p.stored(VS, r)? {
@@ -127,6 +128,10 @@ fn attribute_value(p: &mut Pass, r: u16, h: &Vh) -> R<Option<(Vec<u8>, J)>> {
         Stored::None if total == 0 => super::Logical::default(),
         _ => return Ok(None),
     };
+    let most = p.limit("attribute_bytes");
+    if total > most {
+        return Err(Fail::Bad(Error::over(super::budget("attribute_bytes"), format!("the attribute ref {r} is {total} bytes, more than {most}"))));
+    }
     let b = p.read(&l.prefix(total))?;
     let (code, big) = ((ty & 0xff) as u8, ty & 0x4000 == 0);
     let value = match code {

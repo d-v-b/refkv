@@ -259,11 +259,17 @@ def _finite(text: str) -> float:
 
 def _strict(value: bytes) -> object:
     """A document, parsed as strict JSON in UTF-8: no byte order mark, NaN or infinity, member
-    twice, or lone surrogate."""
+    twice, or lone surrogate. One nested past what `json` reads is read by `refkv._json`, which
+    refuses NaN and infinities, and checked for a member twice ([`_repeated_member`])."""
     text = value.decode("utf-8")
     if text.startswith("﻿"):
         raise ValueError("a byte order mark")
-    doc = json.loads(text, parse_constant=_no_constant, parse_float=_finite, object_pairs_hook=_no_duplicates)
+    try:
+        doc = json.loads(text, parse_constant=_no_constant, parse_float=_finite, object_pairs_hook=_no_duplicates)
+    except RecursionError:
+        doc = _json.loads(text)
+        if (twice := _repeated_member(text)) is not None:
+            raise ValueError(f"an object holds a member twice: {twice!r}") from None
     stack = [doc]
     while stack:
         item = stack.pop()
@@ -275,6 +281,40 @@ def _strict(value: bytes) -> object:
         elif isinstance(item, list):
             stack.extend(item)
     return doc
+
+
+def _repeated_member(text: str) -> str | None:
+    """The first member name that an object of the JSON text `text` holds twice, if any, found a
+    level at a time."""
+    # each open array (None) or object (its names so far), outermost first
+    levels: list[set[str] | None] = []
+    name_next, i = False, 0
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            j = i + 1
+            while text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            names = levels[-1] if levels else None
+            if name_next and names is not None:
+                name = json.loads(text[i:j + 1])
+                if name in names:
+                    return name
+                names.add(name)
+                name_next = False
+            i = j + 1
+            continue
+        if c == "{":
+            levels.append(set())
+            name_next = True
+        elif c == "[":
+            levels.append(None)
+        elif c in "]}":
+            levels.pop()
+        elif c == ",":
+            name_next = bool(levels) and levels[-1] is not None
+        i += 1
+    return None
 
 
 def _dir(key: str) -> str:
@@ -296,6 +336,25 @@ def _item_size(data_type: object) -> int | None:
     """The bytes of an element of a Zarr v3 data type: a numeric type's, `bool`'s, a datetime's or
     timedelta's 8, a fixed-length UTF-32 string's, or a `struct`'s fields' summed; None for one
     whose size this does not know."""
+    # a struct's size is its fields' summed, so its nested fields' sizes are summed a level at a time
+    total, types = 0, [data_type]
+    while types:
+        t = types.pop()
+        if isinstance(t, dict) and t.get("name") == "struct":
+            fields = (t.get("configuration") or {}).get("fields")
+            if not isinstance(fields, list) or not fields or not all(isinstance(f, dict) for f in fields):
+                return None
+            types.extend(f.get("data_type") for f in fields)
+            continue
+        size = _leaf_size(t)
+        if size is None:
+            return None
+        total += size
+    return total
+
+
+def _leaf_size(data_type: object) -> int | None:
+    """[`_item_size`] of a data type that is not a `struct`."""
     if data_type == "bool":
         return 1
     if isinstance(data_type, dict) and data_type.get("name") in ("numpy.datetime64", "numpy.timedelta64"):
@@ -304,11 +363,6 @@ def _item_size(data_type: object) -> int | None:
                                                                   "null_terminated_bytes"):
         length = (data_type.get("configuration") or {}).get("length_bytes")
         return length if isinstance(length, int) else None
-    if isinstance(data_type, dict) and data_type.get("name") == "struct":
-        fields = (data_type.get("configuration") or {}).get("fields")
-        sizes = [_item_size(f.get("data_type")) for f in fields] if isinstance(fields, list) and all(
-            isinstance(f, dict) for f in fields) else [None]
-        return None if not sizes or None in sizes else sum(sizes)  # type: ignore[arg-type]
     if not isinstance(data_type, str):
         return None
     digits = data_type.lstrip("abcdefghijklmnopqrstuvwxyz")
@@ -372,14 +426,22 @@ def _fixed_size(doc: Mapping[str, Any]) -> bool:
 
 
 def _v2_item_size(dtype: object) -> int | None:
-    if isinstance(dtype, str) and len(dtype) >= 3 and dtype[0] in "<>|" and dtype[1] in "Mm" and dtype[2] == "8":
-        return 8  # a datetime64 or timedelta64, `M8[ns]`
-    if isinstance(dtype, str) and len(dtype) >= 3 and dtype[0] in "<>|" and dtype[2:].isdigit():
-        return int(dtype[2:]) * (4 if dtype[1] == "U" else 1)
-    if isinstance(dtype, list):
-        sizes = [_v2_item_size(f[1]) if isinstance(f, list) and len(f) == 2 else None for f in dtype]
-        return None if not sizes or None in sizes else sum(sizes)  # type: ignore[arg-type]
-    return None
+    """The bytes of an element of a Zarr v2 dtype: a structured one's fields' summed, a level at a
+    time; None for one whose size this does not know."""
+    total, types = 0, [dtype]
+    while types:
+        t = types.pop()
+        if isinstance(t, list):
+            if not t or not all(isinstance(f, list) and len(f) == 2 for f in t):
+                return None
+            types.extend(f[1] for f in t)
+        elif isinstance(t, str) and len(t) >= 3 and t[0] in "<>|" and t[1] in "Mm" and t[2] == "8":
+            total += 8  # a datetime64 or timedelta64, `M8[ns]`
+        elif isinstance(t, str) and len(t) >= 3 and t[0] in "<>|" and t[2:].isdigit():
+            total += int(t[2:]) * (4 if t[1] == "U" else 1)
+        else:
+            return None
+    return total
 
 
 def _models_equal(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
@@ -454,8 +516,9 @@ def _order_of(base_doc: Mapping[str, Any], doc: Mapping[str, Any]) -> tuple[int,
 
 def _lenient(value: bytes) -> object:
     """A document parsed as Python's json does (NaN and infinities taken), for checking what a
-    document says when it is not strict JSON."""
-    return json.loads(value.decode("utf-8", errors="replace"))
+    document says when it is not strict JSON; one nested past what `json` reads, as `refkv._json`
+    reads it."""
+    return _json.loads(value.decode("utf-8", errors="replace"))
 
 
 def check(written: Mapping[str, object] | Written, inputs: Sequence[Parsed],
@@ -644,7 +707,7 @@ def _consolidated(key: str, doc: Mapping[str, Any], docs: Mapping[str, Any]) -> 
             out.append(Problem(key, "consolidated", f"it names {k}, which the output does not hold"))
         elif k not in metadata:
             out.append(Problem(key, "consolidated", f"it leaves out {k}, which the output holds"))
-        elif held[k] != metadata[k]:
+        elif not _json.equal(held[k], metadata[k]):  # a level at a time: a document nests as deep as its input
             out.append(Problem(key, "consolidated", f"its {k} is not the output's"))
     return out
 

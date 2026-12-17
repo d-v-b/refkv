@@ -43,7 +43,7 @@ pointer, a tile at another's offset) is an alias of that element.
 
 ## Which IFDs
 
-The IFDs of [tiff §2](../../formats/tiff/spec.md#2-the-source), at depth 0 (`ifds/<i>`) and their SubIFDs (to depth 4); then
+The IFDs of [tiff §2](../../formats/tiff/spec.md#2-the-source), at depth 0 (`ifds/<i>`) and their SubIFDs (to depth 4, the budget `max_depth`); then
 the IFDs that these pointer tags lead to, each named in [Elements](#elements) as shown (a name
 without `<j>` becomes `…/<name>/<j>` when the tag has several values):
 
@@ -59,12 +59,21 @@ without `<j>` becomes `…/<name>/<j>` when the tag has several values):
 The IFDs of [tiff §2](../../formats/tiff/spec.md#2-the-source) are visited in order (each
 IFD, then its SubIFDs, depth first), and each pointer value in order; an IFD
 that a value leads to is read when it lies within the file, has at least one
-entry and does not overlap an IFD already read, at depth at most 4, while at
-most 100000 IFDs are read and 10000 offsets tried. An IFD already read is an
-alias.
+entry and does not overlap an IFD already read; an IFD already read is an
+alias. Each offset not read yet is tried, at most 10000 of them, the budget `max_tries`;
+an IFD read is at depth at most 4, the budget `max_depth`; and at most 100000 IFDs are read,
+the budget `max_ifds` ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). The
+10001st offset tried, or an offset within the file that a pointer tag of an IFD at depth 4
+gives and that no pointer has tried before, refuses the input (one tried before is tried again: raising
+the budget would read nothing new there) with a budget error naming the budget (`budget: more than 10000
+offsets tried for the IFDs pointer tags lead to (limit "tiff.max_tries")`, `budget: the IFD at
+<offset> leads to IFDs more than 4 levels below the main chain (limit "tiff.max_depth")` at the
+defaults; a refinement's are named after it, `ndpi.max_tries`).
 
 ## Values
 
 An entry's value is an element when it lies within the file. Its bytes are
 in the source. A producer reads every IFD's tile and strip tables whose tiles or strips
-it lists ([Elements](#elements)), whatever their size, and holds them as their elements' values.
+it lists ([Elements](#elements)), and the values of the tags the profile reads (the table's of
+[tiff §2](../../formats/tiff/spec.md#2-the-source), the layout's, and the pointer tags' of
+[Which IFDs](#which-ifds)), whatever their size, and holds them as their elements' values.

@@ -846,8 +846,11 @@ The product's objects are, in the directory form, the store's objects
 
 - the product metadata and the tile metadata
   ([the convention §2](#2-the-source)), whole;
-- in the directory form, every other XML document of at most 65536 bytes,
-  whole;
+- in the directory form, when the caller asks for the stored arrays described in full
+  (`refkv.build.read`, and `zarrify` with a plugin layout; spec/stored-array.md [§6](../../spec/stored-array.md#6-in-the-ir),
+  "In full"), every other XML document, whole (the
+  datastrip metadata, 15–25 MB, among them: the run's `bytes_read` bounds them); a plain run reads
+  none of them, since the output references each whole;
 - in the zip form, every other deflated XML document, whole, to inflate
   and check it ([§8.4](#84-the-zip-form));
 - of each band file, its boxes and codestream main header ([§8.3](#83-band-files)) and the
@@ -859,7 +862,7 @@ The product's objects are, in the directory form, the store's objects
 
 It reads no other bytes (but, in the zip form, those of [§8.4](#84-the-zip-form)).
 It does not read the folder markers
-([the convention §2.1](#21-objects)), the other objects, or the other XML
+([the convention §2.1](#21-objects)), the other objects, or, in a plain run, the other XML
 documents. The reads of a band file include no coded data
 but what the blocks a reader fetches happen to hold (**Structure only**,
 [§1.2](../../spec/zarrify.md#12-input)). In the directory form, this replaces [§1.4](../../spec/zarrify.md#14-store-inputs)'s rule that an object is
@@ -1197,7 +1200,7 @@ summary, with these members:
 | `objects` | the product's objects, folder markers included |
 | `folderMarkers` | the folder markers |
 | `emptyDirs` | the empty directories |
-| `heldXml` | the XML documents read whole (directory form) |
+| `heldXml` | the XML documents read whole (directory form): the product and tile metadata, and in a run in full every other XML document |
 | `otherObjects` | the objects that are not band files, folder markers, empty objects or (directory form) XML documents read whole |
 | `emptyObjects` | the empty objects |
 | `tileParts` | the SOT segments read |
@@ -1226,7 +1229,10 @@ through the harness's caching proxy): a product in the directory form takes
 346–3217 range requests and 5.3–22 MB of reads (the reads after a small
 tile-part fetch a 64 KiB block, which holds the next headers; after a larger
 one, 12 bytes), the same requests and bytes as revision 25's; the zip form
-2508–3197 requests and 2.5–22 MB. The archive, measured when it still held the IR's table
+2508–3197 requests and 2.5–22 MB. Those reads were measured when the directory form read the
+XML documents of at most 65536 bytes whole; a plain run now reads only the product and tile
+metadata of the XML documents, so it reads somewhat less, and a run in full reads every XML document whole,
+so its bytes grow by the rest (the datastrip metadata's 15–25 MB, chiefly). The archive, measured when it still held the IR's table
 (before 2026-11-29), was 1.04–1.22 MB in the directory form and 1.01–1.06 MB in the zip form. Level-1C products
 take longest: their true-color image's 1849 tile-part headers are read one
 after another.

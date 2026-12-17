@@ -115,11 +115,40 @@ pub struct Codec {
 /// A chain: every step the source encodes a unit with, in encoding order.
 pub type Chain = Vec<Codec>;
 
-/// A parameter: a value, or bytes of the source that the codec makes it from.
-#[derive(Clone, Debug, PartialEq)]
+/// A parameter: a value, or bytes of the source that the codec makes it from. A value may be as
+/// deep as its source's (a `source` codec's configuration, read within `json_depth`): it is copied,
+/// compared and dropped a level at a time (`crate::infra::deep`).
+#[derive(Debug)]
 pub enum Param {
     Value(J),
     Source(Place),
+}
+
+impl Clone for Param {
+    fn clone(&self) -> Param {
+        match self {
+            Param::Value(v) => Param::Value(crate::infra::deep::clone_json(v)),
+            Param::Source(p) => Param::Source(p.clone()),
+        }
+    }
+}
+
+impl PartialEq for Param {
+    fn eq(&self, other: &Param) -> bool {
+        match (self, other) {
+            (Param::Value(a), Param::Value(b)) => crate::infra::deep::eq_json(a, b),
+            (Param::Source(a), Param::Source(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Drop for Param {
+    fn drop(&mut self) {
+        if let Param::Value(v) = self {
+            crate::infra::deep::drop_json(std::mem::take(v));
+        }
+    }
 }
 
 /// Bytes of the source (spec/stored-array.md §2.2
@@ -929,7 +958,7 @@ impl Param {
 
     pub fn to_json(&self) -> J {
         match self {
-            Param::Value(v) => json!({"value": v}),
+            Param::Value(v) => crate::infra::deep::object([("value", crate::infra::deep::clone_json(v))]),
             Param::Source(p) => json!({"source": p.to_json()}),
         }
     }
@@ -947,14 +976,24 @@ impl Codec {
         Codec { name: name.into(), parameters: BTreeMap::new() }
     }
 
+    /// Its JSON form, its parameters' values moved in (`crate::infra::deep`): a value may be as
+    /// deep as its source's.
     pub fn to_json(&self) -> J {
         let p: Map<String, J> = self.parameters.iter().map(|(k, v)| (k.clone(), v.to_json())).collect();
-        json!({"name": self.name, "parameters": p})
+        crate::infra::deep::object([("name", json!(self.name)), ("parameters", J::Object(p))])
     }
 }
 
 fn chain_json(c: &Chain) -> J {
     J::Array(c.iter().map(Codec::to_json).collect())
+}
+
+/// The text of [`chain_json`], written and dropped a level at a time (`crate::infra::deep`).
+fn chain_text(c: &Chain) -> String {
+    let v = chain_json(c);
+    let text = crate::infra::deep::to_text(&v);
+    crate::infra::deep::drop_json(v);
+    text
 }
 
 impl AxisUnits {
@@ -1038,10 +1077,11 @@ impl StoredArray {
 
     /// Its JSON form (spec/stored-array.md §2.5
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>), without
-    /// the element's path.
+    /// the element's path. The stored type's form is moved in, not copied through `json!`: it is as
+    /// deep as the type (`crate::infra::deep`).
     pub fn to_json(&self) -> J {
         let ups: Vec<J> = self.unit_parameters.iter().map(|u| json!({"chain": u.chain, "codec": u.codec, "name": u.name})).collect();
-        json!({
+        let mut j = json!({
             "element": self.element,
             "index": self.index,
             "declarations": self.declarations.iter().map(Place::to_json).collect::<Vec<J>>(),
@@ -1052,8 +1092,9 @@ impl StoredArray {
             "grid": self.grid.as_ref().map(Grid::to_json),
             "chains": self.chains,
             "unit_parameters": ups,
-            "stored_type": self.stored_type.as_ref().map(crate::stored_type::StoredType::to_json),
-        })
+        });
+        j["stored_type"] = self.stored_type.as_ref().map_or(J::Null, crate::stored_type::StoredType::to_json);
+        j
     }
 }
 
@@ -1085,7 +1126,7 @@ impl Stored {
     /// numbered otherwise.
     pub fn chain(&mut self, chain: Chain) -> u32 {
         self.index_chains();
-        let text = chain_json(&chain).to_string();
+        let text = chain_text(&chain);
         let next = self.chains.len() as u32;
         let k = *self.chain_index.0.entry(text).or_insert(next);
         if k == next {
@@ -1098,7 +1139,7 @@ impl Stored {
     /// derived from them: refreshing it changes nothing a reader sees).
     pub fn index_chains(&mut self) {
         if self.chain_index.0.len() != self.chains.len() {
-            self.chain_index.0 = self.chains.iter().enumerate().map(|(k, c)| (chain_json(c).to_string(), k as u32)).collect();
+            self.chain_index.0 = self.chains.iter().enumerate().map(|(k, c)| (chain_text(c), k as u32)).collect();
         }
     }
 
@@ -1127,7 +1168,7 @@ impl Stored {
                 for p in chain.iter_mut().flat_map(|x| x.parameters.values_mut().filter_map(Param::places)) {
                     p.renumber(at, key);
                 }
-                let text = chain_json(&chain).to_string();
+                let text = chain_text(&chain);
                 let k = match self.chain_index.0.get(&text).or_else(|| added_at.get(&text)) {
                     Some(&k) => k,
                     None => {
@@ -1335,10 +1376,12 @@ impl Stored {
     /// The descriptions (their JSON forms), the chain table and each row's values.
     pub fn digest(&self, eat: &mut dyn FnMut(&[u8])) {
         for c in &self.chains {
-            eat(chain_json(c).to_string().as_bytes());
+            eat(chain_text(c).as_bytes());
         }
         for a in &self.arrays {
-            eat(a.to_json().to_string().as_bytes());
+            let v = a.to_json();
+            eat(crate::infra::deep::to_text(&v).as_bytes());
+            crate::infra::deep::drop_json(v);
         }
         self.map.digest(eat);
     }
@@ -1357,7 +1400,8 @@ impl Stored {
                 j
             })
             .collect();
-        json!({"chains": self.chains.iter().map(chain_json).collect::<Vec<J>>(), "arrays": arrays})
+        // moved in, not copied through `json!`: a codec's parameter may be as deep as its source's
+        crate::infra::deep::object([("chains", J::Array(self.chains.iter().map(chain_json).collect())), ("arrays", J::Array(arrays))])
     }
 }
 
@@ -1723,7 +1767,7 @@ impl StoredArray {
 fn check_chains(ctx: &Ctx, chains: &[Chain]) -> Res<()> {
     let mut seen: HashMap<String, usize> = HashMap::with_capacity(chains.len());
     for (k, c) in chains.iter().enumerate() {
-        if let Some(j) = seen.insert(chain_json(c).to_string(), k) {
+        if let Some(j) = seen.insert(chain_text(c), k) {
             return Err(Error::internal(format!("chains {j} and {k} of the chain table are one")));
         }
         let values = value_codecs(c).len();
@@ -2823,15 +2867,15 @@ mod tests {
         let mut store = Ir::new_store();
         let o = store.listing(&[("f.bin".into(), 100), ("g.bin".into(), 100)]).unwrap();
         let at = store.graft(&file, o[0]).unwrap();
-        let before = chain_json(&store.stored.chains[0]).to_string();
+        let before = chain_text(&store.stored.chains[0]);
         store.unfold(at[3]).unwrap();
-        assert_ne!(chain_json(&store.stored.chains[0]).to_string(), before);
+        assert_ne!(chain_text(&store.stored.chains[0]), before);
         assert!(store.stored.chain_index.0.is_empty());
         store.graft(&file, o[1]).unwrap();
         let s = &store.stored;
         assert_eq!(s.chains.len(), 2);
         for (k, c) in s.chains.iter().enumerate() {
-            assert_eq!(s.chain_index.0.get(&chain_json(c).to_string()), Some(&(k as u32)));
+            assert_eq!(s.chain_index.0.get(&chain_text(c)), Some(&(k as u32)));
         }
         check_with(&store, TEST_CODECS).unwrap();
     }

@@ -7,6 +7,11 @@
     "reservoir_mpeg1": 511,
     "reservoir_mpeg2": 255
   },
+  "fixed": {
+    "chunk_frames": {"kind": "design", "why": "the frames of a chunk, the chunking's default `chunk_frames` (out.rs)"},
+    "reservoir_mpeg1": {"kind": "spec", "why": "MPEG-1 Layer III's 9-bit main_data_begin: a bit reservoir of 511 bytes"},
+    "reservoir_mpeg2": {"kind": "spec", "why": "MPEG-2 and 2.5 Layer III's 8-bit main_data_begin: a bit reservoir of 255 bytes"}
+  },
   "tables": {
     "layers": {
       "about": "the layer bits of a frame header: its name",

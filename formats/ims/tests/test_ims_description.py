@@ -78,24 +78,25 @@ def integer(t: str | None) -> int | None:
     return n if 1 <= n < 2**53 else None
 
 
-def color_table(g: Any) -> str | None:
-    """A channel's color table as the description gives it: read only where the base color does
-    not decide the color first (`Color` three values from 0 to 1, and `ColorMode` not `TableColor`)
-    and `ColorTableLength` is an integer; its attribute's text, or else its linked dataset's (a
-    string dataset, compact or contiguous, of no filters); None otherwise."""
+def color_table(g: Any) -> tuple[str | None, int | None]:
+    """A channel's color table as the description gives it, with the bytes of a dataset's: read
+    only where the base color does not decide the color first (`Color` three values from 0 to 1,
+    and `ColorMode` not `TableColor`) and `ColorTableLength` is an integer; its attribute's text,
+    or else its linked dataset's, whole (a string dataset, compact or contiguous, of no filters);
+    None otherwise."""
     if g is None:
-        return None
+        return None, None
     color = decimals(attr(g, "Color"), 3)
     base = color is not None and all(0 <= v <= 1 for v in color)
     mode = (optional(g, "ColorMode") or "").strip(" \t\r\n")
     if (base and mode != "TableColor") or integer(optional(g, "ColorTableLength")) is None:
-        return None
+        return None, None
     if "ColorTable" in g.attrs:
-        return optional(g, "ColorTable")
+        return optional(g, "ColorTable"), None
     ds = g.get("ColorTable")
     if not isinstance(ds, h5py.Dataset) or ds.dtype.kind != "S" or ds.chunks is not None:
-        return None
-    return text(ds[()])
+        return None, None
+    return text(ds[()]), ds.nbytes
 
 
 def filters(ds: Any) -> list[int]:
@@ -145,18 +146,15 @@ def test_the_description_is_h5pys_reading(path: Path):
         for i in range(3):
             assert im["ext_min"][i] == (decimals(attr(image, f"ExtMin{i}"), 1) or [None])[0], i
             assert im["ext_max"][i] == (decimals(attr(image, f"ExtMax{i}"), 1) or [None])[0], i
-        if channels <= 64:
-            assert len(d["info"]["channels"]) == channels
-            for c, ch in enumerate(d["info"]["channels"]):
-                g = info.get(f"Channel {c}") if info is not None else None
-                assert ch["name"] == attr(g, "Name"), c
-                assert ch["color"] == decimals(attr(g, "Color"), 3), c
-                assert ch["color_range"] == decimals(attr(g, "ColorRange"), 2), c
-                assert ch["color_mode"] == optional(g, "ColorMode"), c
-                assert ch["color_table_length"] == optional(g, "ColorTableLength"), c
-                assert ch["color_table"] == color_table(g), c
-        else:
-            assert d["info"]["channels"] == []
+        assert len(d["info"]["channels"]) == channels
+        for c, ch in enumerate(d["info"]["channels"]):
+            g = info.get(f"Channel {c}") if info is not None else None
+            assert ch["name"] == attr(g, "Name"), c
+            assert ch["color"] == decimals(attr(g, "Color"), 3), c
+            assert ch["color_range"] == decimals(attr(g, "ColorRange"), 2), c
+            assert ch["color_mode"] == optional(g, "ColorMode"), c
+            assert ch["color_table_length"] == optional(g, "ColorTableLength"), c
+            assert (ch["color_table"], ch["color_table_size"]) == color_table(g), c
         tp = d["info"]["time_points"]
         if times > 1:
             ti = info.get("TimeInfo") if info is not None else None

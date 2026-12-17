@@ -6,14 +6,17 @@ not present, and the chunks. safetensors has no frozen Python reference: the lib
 independent reader."""
 
 import json
+import shutil
 
 import ml_dtypes
 import numpy as np
 import paths
 import pytest
 import safetensors
+from ir_helpers import json_entry, nested_json
 from ir_helpers import zarrified as shared_zarrified
 
+import refkv.zarrify
 from refkv._narrow import mapping, ndarray, sequence, string
 
 ACCEPTED = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
@@ -202,3 +205,15 @@ def test_keeps_the_header_as_written(tmp_path):
              "path": "b"},
         ],
     }
+
+
+def test_a_configuration_past_128_levels_is_presented_as_written(tmp_path):
+    """A store's configuration nested deeper than 128 levels, and within `json_depth`'s default, is
+    presented as written, not as null."""
+    store = tmp_path / "model"
+    shutil.copytree(paths.fixture("safetensors/st_store_model"), store)
+    config = {"deep": nested_json(140)}
+    (store / "config.json").write_text(json.dumps(config))
+    root = json_entry(refkv.zarrify.zarrify(str(store)).mapping, "zarr.json")
+    configs = root["attributes"]["refkv_zarrified"]["safetensors"]["configs"]
+    assert [c.get("config") for c in configs] == [config]

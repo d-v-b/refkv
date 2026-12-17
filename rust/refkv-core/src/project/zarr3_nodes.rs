@@ -151,7 +151,7 @@ fn classify(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>
     // the documents the parser read within the caller's limits, read again as refkv wrote them
     // (`Within::or_defaults`)
     let within = crate::infra::json::Within::of(rules.limits()).or_defaults();
-    let left_out = walk(cands, docs, rules, &within, |p, document, array| {
+    let left_out = walk(cands, docs, rules, &within, true, |p, document, array| {
         let (doc, moved) = rewrite(&document);
         presented.insert(p.to_string(), (doc, moved, array));
     })?.left_out;

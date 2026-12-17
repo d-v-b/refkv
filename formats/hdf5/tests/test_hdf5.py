@@ -7,6 +7,7 @@ NWBHDF5IO reads from the source. The rejected fixtures are test_rejects.py's."""
 
 import json
 import math
+import threading
 import warnings
 
 import h5netcdf
@@ -24,6 +25,7 @@ from zarr.core.metadata import ArrayV3Metadata
 
 import refkv.zarr
 from refkv._narrow import mapping, number, sequence
+from refkv.errors import BudgetExceeded
 from refkv.ir import sniff
 from refkv.zarrify import Hdf5Source, Rejected, zarrify
 
@@ -343,6 +345,101 @@ def test_a_file_named_as_hdf5_is_read_as_hdf5_with_the_files_it_links(tmp_path):
     assert np.array_equal(zarr.open_array(refkv.zarr.store(store), path="ext", mode="r")[...], np.arange(3.0))
 
 
+def test_the_walk_reads_objects_as_many_links_deep_as_its_budget(tmp_path):
+    """No object more than `hdf5.walk_depth` links deep (formats/hdf5/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>): a file whose deepest
+    group is 3 links from the root reads at 3 and above; at 2 it refuses, naming the budget."""
+    with h5py.File(tmp_path / "a.h5", "w") as f:
+        f.create_group("g0/g1/g2")
+    path = str(tmp_path / "a.h5")
+    full = zarrify(path)
+    for value in (3, 4):
+        assert dict(zarrify(path, limits={"hdf5.walk_depth": value}).mapping) == dict(full.mapping)
+    with pytest.raises(BudgetExceeded, match="objects more than 2 links deep") as e:
+        zarrify(path, limits={"hdf5.walk_depth": 2})
+    assert e.value.limit == "hdf5.walk_depth"
+
+
+def deep_compound(levels: int) -> np.dtype:
+    """A compound `levels` levels deep, each of one member `a`, of one byte."""
+    dt = np.dtype("i1")
+    for _ in range(levels):
+        dt = np.dtype([("a", dt)])
+    return dt
+
+
+def on_small_stack(run):
+    """What `run()` returns or raises, on a thread whose stack is 2 MiB."""
+    out: dict = {}
+
+    def target() -> None:
+        try:
+            out["value"] = run()
+        except Exception as x:  # noqa: BLE001 (given to the test's thread)
+            out["error"] = x
+
+    before = threading.stack_size(2 << 20)
+    try:
+        thread = threading.Thread(target=target)
+        thread.start()
+    finally:
+        threading.stack_size(before)
+    thread.join()
+    if "error" in out:
+        raise out["error"]
+    return out["value"]
+
+
+RAISED = {"hdf5.max_datatype_depth": 2**62}
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_datatype_nested_past_the_default_depth_reads_as_deep_with_the_budget_raised(tmp_path, linked):
+    """A dataset and an attribute of a compound nested 4000 levels deep (formats/hdf5/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>): at the defaults the
+    file refuses, naming `hdf5.max_datatype_depth`; with it raised, the file reads as deep, on a
+    thread whose stack is 2 MiB, alone or with a file it links (a store run): each dataset's data type
+    nests 4000 structs deep, and each attribute's value 4000 members deep."""
+    levels = 4_000
+    dt = deep_compound(levels)
+    path = str(tmp_path / "deep.h5")
+    with h5py.File(path, "w", libver="latest") as f:
+        f.create_dataset("d", data=np.zeros(2, dtype=dt))
+        f.attrs.create("x", np.zeros((), dtype=dt))
+        if linked:
+            f["ext"] = h5py.ExternalLink("other.h5", "/")
+    if linked:
+        with h5py.File(tmp_path / "other.h5", "w", libver="latest") as f:
+            f.create_dataset("e", data=np.zeros(2, dtype=dt))
+            f.attrs.create("y", np.zeros((), dtype=dt))
+    source = Hdf5Source(path) if linked else path
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(source)
+    assert e.value.limit == "hdf5.max_datatype_depth"
+    mapping = on_small_stack(lambda: dict(zarrify(source, limits=RAISED).mapping))
+    struct = '{"name":"struct","configuration":{"fields":[{"name":"a","data_type":'
+    assert mapping["d/zarr.json"].decode().count(struct) == levels
+    assert mapping["zarr.json"].decode().count('{"a":') == levels
+    if linked:
+        assert mapping["ext/e/zarr.json"].decode().count(struct) == levels
+        assert mapping["ext/zarr.json"].decode().count('{"a":') == levels
+
+
+def test_a_dataset_after_a_deep_datatype_refuses_with_the_budget_raised(tmp_path):
+    """A file whose compound nests 3000 levels deep, with `hdf5.max_datatype_depth` raised, and
+    whose later dataset's data lies outside the file refuses, giving that reason, on a thread whose
+    stack is 2 MiB."""
+    path = tmp_path / "deep.h5"
+    with h5py.File(path, "w", libver="latest") as f:
+        f.create_dataset("d", data=np.zeros(2, dtype=deep_compound(3_000)))
+        z = f.create_dataset("z", data=np.ones(4096, dtype="u1"))
+        end = z.id.get_offset() + 100
+    with open(path, "r+b") as file:
+        file.truncate(end)
+    with pytest.raises(Rejected, match="/z: its data lies outside the file"):
+        on_small_stack(lambda: zarrify(str(path), limits=RAISED))
+
+
 @pytest.mark.parametrize("value", [0x01, 0xFF])
 @pytest.mark.parametrize("name", ["ims_latest_many_channels.ims", "ims_reject_fill_value.ims"])
 def test_a_root_whose_continuation_message_is_lost_is_rejected(name, value, tmp_path):
@@ -514,3 +611,32 @@ def test_every_array_is_a_variable_of_xarray_and_virtualizarr(path, monkeypatch)
             empty = ChunkManifest(entries={}, shape=array.cdata_shape)
             manifests[k] = ManifestArray(metadata=array.metadata, chunkmanifest=empty)
         assert set(ManifestGroup(arrays=manifests, attributes={}).to_virtual_dataset().variables) == set(arrays), name
+
+
+def test_strings_past_the_default_refuse_and_raised_read_in_full(tmp_path):
+    """A dataset of more strings than `hdf5.max_strings`'s default is `BudgetExceeded` naming it, not
+    a dataset recorded unread, and with the limit raised it is read and presented."""
+    path = tmp_path / "s.h5"
+    with h5py.File(path, "w") as f:
+        # one chunk never written: the strings count by the shape, before any is read
+        f.create_dataset("s", shape=(2**20 + 1,), dtype=h5py.string_dtype(), chunks=(2**20 + 1,))
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(path))
+    assert e.value.limit == "hdf5.max_strings"
+    assert "s/zarr.json" in dict(zarrify(str(path), limits={"hdf5.max_strings": 2**21}).mapping)
+
+
+def test_a_linked_file_past_a_default_refuses_and_raised_is_followed(tmp_path):
+    """A file an external link names whose strings are past `hdf5.max_strings`'s default is
+    `BudgetExceeded` naming it, not a link left unfollowed, and raised, the link is followed."""
+    with h5py.File(tmp_path / "b.h5", "w") as f:
+        f.create_dataset("s", shape=(2**20 + 1,), dtype=h5py.string_dtype(), chunks=(2**20 + 1,))
+    with h5py.File(tmp_path / "a.h5", "w") as f:
+        f["b"] = h5py.ExternalLink("b.h5", "/")
+    a, scope = str(tmp_path / "a.h5"), str(tmp_path)
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(a, scope=scope)
+    assert e.value.limit == "hdf5.max_strings"
+    raised = dict(zarrify(a, scope=scope, limits={"hdf5.max_strings": 2**21}).mapping)
+    assert "b/zarr.json" in raised
+    assert "b/s/zarr.json" in raised

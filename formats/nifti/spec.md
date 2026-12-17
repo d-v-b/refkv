@@ -615,11 +615,19 @@ is made of `S` as of a file, but that nothing bounds `v + B` but the trailer's c
 a file is too short when `S` is. A stream that holds a pair's header file ([§7.5](#75-header-and-image-pairs))
 matches no signature, and is rejected by [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input).
 
-**Reads.** The file's first bytes, doubling from 64 KiB up to 16 MiB until they inflate to as much
-of `S` as is wanted, and the last 4 bytes of the file, its trailer's `ISIZE`. What is wanted is the
-first 552 bytes of `S`, and when the extender's first byte is not 0, the extension chain, from
-`L + 4` up to 1 MiB of it, or to `v`. A stream whose start holds less than that is taken to end
-where it stops. No other byte is inflated.
+**Reads.** The file's first bytes, doubling from 64 KiB until they inflate to as much of `S` as is
+wanted, and the last 4 bytes of the file, its trailer's `ISIZE`. What is wanted is the first 552
+bytes of `S`, and when the extender's first byte is not 0, the extension chain, from `L + 4` to
+where it ends ([§7.1](#71-header)) or `v`: 1 MiB of it first, then twice as much as is read, until
+the bytes read hold its end and, before `v`, the 8 bytes after it, which show it ends there. Both are budgets, limits a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): the file's first bytes are at most
+16 MiB (2^24), `nifti.gzip_window`, and the chain at most 1 MiB (2^20), `nifti.gzip_chain`. Past
+either the input is refused, naming it: `budget: the gzip stream's first <n> bytes are not within
+the file's first <limit> bytes (limit "nifti.gzip_window")`, `budget: the extension chain of the gzip
+stream takes more than <limit> bytes (limit "nifti.gzip_chain")`, the latter when the bytes read hold
+more than the limit of the chain's extensions (not of the 8 bytes after them): an extension whose
+`esize` reaches past the bytes read asks for more of them. A stream that ends before what is wanted
+is read to where it ends. No other byte is inflated.
 
 **The trailer.** The input is rejected when `S` ends before `L + 4` bytes (`the gzip stream ends or
 breaks in the header's first <L + 4> bytes`), or when `ISIZE`, the stream's size modulo 2^32, is not

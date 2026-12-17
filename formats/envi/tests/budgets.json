@@ -3,7 +3,10 @@
   "limits": {
     "envi.max_header": {
       "input": "envi_bsq_uint8.hdr",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "long_header"
+      }
     }
   }
 }

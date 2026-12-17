@@ -198,10 +198,10 @@ pub fn project_set(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> c
     if let Some(omero) = omero(planned, planned.sizes.c, &data_type, &sampled) {
         ome["omero"] = omero;
     }
-    let mut own = tiled::own(&planned.format, planned.micromanager.as_ref());
+    let mut own = tiled::own(&planned.format, planned.micromanager.as_deref());
     own["files"] = json!(planned.set.as_ref().map(|s| &s.files));
     let named = crate::infra::url::object_url(url, planned.set.as_ref().map_or("", |s| s.named_key.as_str()));
-    out.json("zarr.json", &root_json(ome, "tiff", &named, Some(own)));
+    out.json_owned("zarr.json", root_json(ome, "tiff", &named, Some(own)));
     out.summary = json!({"axes": axes, "levels": shapes, "references": out.refs.len()});
     Ok(out)
 }
@@ -217,7 +217,7 @@ pub fn project(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> crate
     if let Some(omero) = omero(planned, planned.sizes.c, &data_type, &sampled) {
         ome["omero"] = omero;
     }
-    out.json("zarr.json", &root_json(ome, "tiff", url, Some(tiled::own(&planned.format, planned.micromanager.as_ref()))));
+    out.json_owned("zarr.json", root_json(ome, "tiff", url, Some(tiled::own(&planned.format, planned.micromanager.as_deref()))));
     out.summary = json!({"axes": axes, "levels": shapes, "references": out.refs.len()});
     Ok(out)
 }

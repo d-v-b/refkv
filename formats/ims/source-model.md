@@ -80,7 +80,7 @@ alias is referenced all the same (the repeats of
 ## The walk
 
 The **walk** reads the objects that hard links reach from the root group,
-by level, and never rejects the input: an object whose header cannot be read
+by level, and never rejects the input (past a budget it refuses it, below): an object whose header cannot be read
 ([ims §7.2](../../formats/ims/spec.md#72-object-headers)) is an empty `objects/<i>`, and a
 structure that cannot be read (its links, its attributes, its dataset
 messages, its chunk index or a global heap collection) is not described.
@@ -90,10 +90,11 @@ messages, its chunk index or a global heap collection) is not described.
   channels, the `Data` datasets, `DataSetInfo` and its groups, a channel's
   `ColorTable` dataset, and the groups a soft link's path opens).
 - **Level `d + 1`** is the objects that the hard links of level `d`'s groups
-  lead to and that no earlier level holds, in ascending address order, as
-  many as the walk has room for: it holds at most `100,000 + 5 × N` objects
-  in all, `N` the number of `Data` datasets ([ims §2.2](../../formats/ims/spec.md#22-the-imaris-layout)).
-  The walk stops after level 64, or when a level is empty.
+  lead to and that no earlier level holds, in ascending address order. The
+  walk refuses the input past `100,000 + 5 × N` objects in all, `N` the number
+  of `Data` datasets ([ims §2.2](../../formats/ims/spec.md#22-the-imaris-layout)), the budget `ims.max_objects`,
+  and past level 64 when the next level has objects, the budget `ims.walk_depth`
+  ([ims §7.7](../../formats/ims/spec.md#77-rejection)). The walk stops when a level is empty.
 - Each object read: its header; a group's links (and the structures that
   hold them); its attributes (and, when dense, their heap and index); a
   dataset's messages ([ims §7.9](../../formats/ims/spec.md#79-source-metadata-structures)'s datasets of every layout; a
@@ -101,17 +102,14 @@ messages, its chunk index or a global heap collection) is not described.
   [ims §7.5](../../formats/ims/spec.md#75-datasets-and-chunks)) and, when chunked, its
   chunk index and allocated chunks (any filters, any filter masks); and the
   global heap collections that its attributes' variable-length (16-byte) or
-  region reference (12-byte) elements name, at most 4,096 per object.
+  region reference (12-byte) elements name.
 
-The walk's **room** is `2^21 + floor(size / 8)` elements (the source
-model's limits `walk_elements` and `walk_bytes_per_element`), so that the
-IR's records leave room for the gaps between them. The objects of level 0 are described
-first, then the others in the order below; within an object its messages,
-link and attribute structures, heap blocks, B-tree nodes, chunk index
-structures and chunks, and then the global heap collections and their
-objects, each in order, are described only while the IR holds fewer
-elements than the room. The image's `Data` datasets are described in full
-whatever the count. What is not described is a gap.
+Every structure the walk read is described: the objects of level 0 first, then the others in the
+order below; within an object its messages, link and attribute structures, heap blocks, B-tree
+nodes, chunk index structures and chunks, and then the global heap collections and their objects,
+each in order. The IR's own limits bound them (`records`, `elements`,
+[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a file whose description passes one is
+refused, naming it. What is not described is a gap.
 
 The objects are numbered (`objects/<i>`) depth first from the root group,
 each group's hard links taken in ascending byte order of their names, each

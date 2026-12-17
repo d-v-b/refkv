@@ -145,43 +145,37 @@ fn counted_within(data: &[u8], strings_before: u128, whole: bool, set: &[(&str, 
     Ok(p.finish()?.erase().into_json()?.1)
 }
 
-/// `counted_within` at refkv's own limits.
-fn counted(data: &[u8], strings_before: u128, whole: bool) -> serde_json::Value {
-    counted_within(data, strings_before, whole, &[]).unwrap()
-}
-
-/// The strings the profile reads end at the same dataset however the file is read: the datasets of
-/// strings past them are described as not read, with the fixed bound's message, and those before
-/// them read, whether the parse takes its rounds or has the file at once.
+/// The budget of strings refuses the input at the same dataset however the file is read, whether
+/// the parse takes its rounds or has the file at once, naming `hdf5.max_strings` and stating the
+/// limit in force; raised, every dataset of strings is read.
 #[test]
-fn the_string_budget_passes_at_the_same_dataset_whatever_the_rounds() {
+fn the_string_budget_refuses_at_the_same_dataset_whatever_the_rounds() {
     let data = std::fs::read(fixture("hdf5/hdf5_strings.h5")).unwrap();
     // the file's string datasets in canonical order: `ascii` (4), `chunked` (100), `grid` (6), ...
     let before = 1_048_576 - 104;
-    let strings = |d: &serde_json::Value| -> Vec<(String, bool, Option<String>)> {
+    let refused = |whole| counted_within(&data, before, whole, &[]).err().unwrap();
+    let (rounds, whole) = (refused(false), refused(true));
+    assert_eq!(rounds, whole);
+    assert_eq!(rounds, refkv_core::error::Error::over("hdf5.max_strings", "more than 1048576 strings"));
+    let strings = |d: &serde_json::Value| -> Vec<(String, bool)> {
         d["objects"].as_array().unwrap().iter()
             .filter(|o| o["datatype"]["class"] == "vlen_string")
-            .map(|o| (o["segments"].to_string(), o["values"].get("spans").is_some(), o["unread"].as_str().map(str::to_string)))
+            .map(|o| (o["segments"].to_string(), o["values"].get("spans").is_some()))
             .collect()
     };
-    let (rounds, whole) = (strings(&counted(&data, before, false)), strings(&counted(&data, before, true)));
-    assert_eq!(rounds, whole);
-    let read: Vec<&str> = rounds.iter().filter(|s| s.1).map(|s| s.0.as_str()).collect();
-    assert_eq!(read, ["[\"ascii\"]", "[\"chunked\"]"]);
-    assert!(rounds.iter().filter(|s| !s.1).all(|s| s.2.as_deref() == Some("more than 1048576 strings")), "{rounds:?}");
-    assert!(rounds.len() > 2, "{rounds:?}");
+    let raised = [("hdf5.max_strings", 1 << 62)];
+    let read = strings(&counted_within(&data, before, false, &raised).unwrap());
+    assert_eq!(read, strings(&counted_within(&data, before, true, &raised).unwrap()));
+    assert!(read.len() > 2 && read.iter().all(|s| s.1), "{read:?}");
 }
 
-/// The strings the profile reads stay 2^20 whatever the caller's `hdf5.max_strings`: raised, the
-/// same datasets are described as not read; lowered within them, the input is refused naming it.
+/// A dataset of strings past a lower `hdf5.max_strings` the caller sets refuses the input, naming
+/// it and stating that value.
 #[test]
-fn the_strings_read_are_fixed_and_a_lower_string_budget_refuses() {
+fn a_lower_string_budget_refuses() {
     let data = std::fs::read(fixture("hdf5/hdf5_strings.h5")).unwrap();
-    let before = 1_048_576 - 104;
-    let raised = counted_within(&data, before, false, &[("hdf5.max_strings", 1 << 62)]).unwrap();
-    assert_eq!(raised, counted(&data, before, false));
     let lowered = counted_within(&data, 0, false, &[("hdf5.max_strings", 50)]).err().unwrap();
-    assert_eq!(lowered.limit(), Some("hdf5.max_strings"), "{lowered}");
+    assert_eq!(lowered, refkv_core::error::Error::over("hdf5.max_strings", "more than 50 strings"));
 }
 
 /// An Imaris file is the IMS parser's: the HDF5 parser finds it and hands it over, and the IR

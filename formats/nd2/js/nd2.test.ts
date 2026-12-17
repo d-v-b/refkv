@@ -111,8 +111,13 @@ test("the source metadata keeps every value", async () => {
   assert.deepEqual(root.chunks["CustomDataVar|NDControlV1_0!"].NDControl.LoopSize, [["no_name", 57], ["no_name", 0]]);
   assert.ok(!("CustomData|S!" in root.chunks) && arrays.has("CustomData/S") && !arrays.has("CustomData/T"));
   assert.deepEqual(Object.keys(node.chunks), ["ImageCalibrationLV|0!"]);
-  assert.ok("CustomDataVar|DeepEnoughV1_0!" in root.chunks && arrays.has("CustomDataVar/DeepV1_0"));
+  assert.ok("CustomDataVar|DeepEnoughV1_0!" in root.chunks);
   assert.ok(arrays.has("ImageDataSeq.trailing/offsets") && arrays.has("ImageDataSeq.trailing/data"));
+});
+
+test("an XML element at depth 101 keeps its document from decoding", async () => {
+  const { root, arrays } = await source("nd2_reject_xml_depth.nd2");
+  assert.ok(!("CustomDataVar|DeepV1_0!" in root.chunks) && arrays.has("CustomDataVar/DeepV1_0"));
 });
 
 test("the source metadata keeps every chunk", async () => {
@@ -199,7 +204,7 @@ test("a chunk that does not fit vzip_source is bytes", async () => {
 });
 
 test("a failed decode is charged", async () => {
-  const { root, doc } = await source("nd2_source_charged.nd2");
+  const { root, doc } = await source("nd2_reject_source_charged.nd2");
   assert.deepEqual(Object.keys(root.chunks), ["ImageAttributesLV!"]);
   assert.equal(doc("vzip_source/CustomData/Ok/zarr.json").data_type, "uint8");
 });

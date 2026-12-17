@@ -194,7 +194,9 @@ layout, which presents an HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 or zipped
 as VirtualiZarr's own parsers present it: the same array names, dimension names and attributes, without refkv's
 declarations. A file of another format, which that layout does not read, or one the layout
 refuses (a FITS image with `BSCALE = 0`), is written as refkv's
-own output, and `layout=None` asks for refkv's own output for every file. Either way the file is
+own output; a budget the layout passes raises `BudgetExceeded`, as one the parse passes does (an HDF5
+file whose links would present it many times over, `hdf5.layout_work`, or a link that presents a node more
+than 64 groups deep, `hdf5.layout_depth`), and `layout=None` asks for refkv's own output for every file. Either way the file is
 read once: a layout and refkv's own output are two projections of the one parse. The
 parser leaves out refkv's `refkv_source`, which references the file's bytes, not its data. Given an
 ENVI raster's data file, as VirtualiZarr names it, the parser reads the `.hdr` header beside it,

@@ -3,7 +3,10 @@
   "limits": {
     "netcdf3.header_bytes": {
       "input": "netcdf3_classic.nc",
-      "value": 8
+      "value": 8,
+      "past": {
+        "exempt": "its default is 2^26 bytes: an input past it is a file of a header of more than 64 MiB, too large to build and read in a test"
+      }
     }
   }
 }

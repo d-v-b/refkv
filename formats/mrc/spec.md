@@ -628,10 +628,13 @@ inflate to). **`S`** is the stream, those bytes the member holds. Every check of
 is made of `S` as of a file, but that nothing bounds `1024 + nsymbt + B` but the trailer's check
 below, and a file is too short when `S` is.
 
-**Reads.** The file's first bytes, doubling from 64 KiB up to 16 MiB until they inflate to the
-first 1024 bytes of `S`, and the last 4 bytes of the file, its trailer's `ISIZE`. A stream whose
-start holds less than that is taken to end where it stops. No other byte is inflated: the
-extended header is not read ([§8.1](#81-header)).
+**Reads.** The file's first bytes, doubling from 64 KiB until they inflate to the first 1024 bytes
+of `S`, and the last 4 bytes of the file, its trailer's `ISIZE`. The first bytes are at most 16 MiB
+(2^24), the budget `mrc.gzip_window`, a limit a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past it the input is refused, `budget:
+the gzip stream's first 1024 bytes are not within the file's first <limit> bytes (limit
+"mrc.gzip_window")`. A stream that ends before 1024 bytes is read to where it ends. No other byte
+is inflated: the extended header is not read ([§8.1](#81-header)).
 
 **The trailer.** The input is rejected when `ISIZE`, the stream's size modulo 2^32, is not `(1024 +
 nsymbt + B) mod 2^32`: `the gzip trailer records a stream of <ISIZE> bytes modulo 2^32, not the

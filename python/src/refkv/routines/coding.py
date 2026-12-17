@@ -25,7 +25,7 @@ import struct
 from collections.abc import Mapping
 from typing import Any
 
-from refkv import _core
+from refkv import _core, _json
 
 __all__ = ["NoCodec", "gzip_codecs", "hdf5_value"]
 
@@ -60,24 +60,28 @@ def hdf5_value(value: object, datatype: Mapping[str, Any] | None) -> object:
     (`"NaN"`, `"Infinity"`, a NaN's or −0's bits in hex) as a Python float, a string that is not
     UTF-8 (`{"latin1": T}`) as `T`, its bytes read as Latin-1, a compound's members each by
     theirs; an integer is one already, exact whatever its magnitude. ValueError for a value its
-    datatype does not take."""
+    datatype does not take. It is made a level at a time (`refkv._json.rebuild`)."""
+    return _json.rebuild(value, datatype, _hdf5_step)
+
+
+def _hdf5_step(value: object, datatype: Mapping[str, Any] | None) -> _json.Step:
     if not datatype:
-        return value
+        return None, value
     if isinstance(value, list):
-        return [hdf5_value(v, datatype) for v in value]
+        return list, [(v, datatype) for v in value]
     kind = datatype.get("class")
     if kind == "float" and isinstance(value, str):
         if value in _NONFINITE:
-            return _NONFINITE[value]
+            return None, _NONFINITE[value]
         size = int(datatype.get("size", 8))
         if value.startswith("0x") and len(value) == 2 + 2 * size and size in (2, 4, 8):
-            return struct.unpack(">" + {2: "e", 4: "f", 8: "d"}[size], int(value, 16).to_bytes(size, "big"))[0]
+            return None, struct.unpack(">" + {2: "e", 4: "f", 8: "d"}[size], int(value, 16).to_bytes(size, "big"))[0]
         raise ValueError(f"{value!r} is not a float value of hdf5.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>")
     if kind in ("string", "vlen_string") and isinstance(value, dict) and set(value) == {"latin1"}:
         # text that is not UTF-8, each byte its Latin-1 character (spec/conventions.md §6
         # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>)
-        return str(value["latin1"])
+        return None, str(value["latin1"])
     if kind == "compound" and isinstance(value, dict):
         members = {m.get("name"): m.get("datatype") for m in datatype.get("members", []) if isinstance(m, dict)}
-        return {k: hdf5_value(v, members.get(k)) for k, v in value.items()}
-    return value
+        return dict, [(k, v, members.get(k)) for k, v in value.items()]
+    return None, value

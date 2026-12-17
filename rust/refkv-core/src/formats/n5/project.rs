@@ -494,6 +494,13 @@ pub fn plan(limits: &crate::limits::Limits, description: &Description) -> crate:
 
     let mut arrays: BTreeMap<String, Dataset> = BTreeMap::new();
     let mut ndim: BTreeMap<String, usize> = BTreeMap::new();
+    // the axes of each array presented, which the parser held whatever their number
+    let rules = crate::rules::bound("n5", limits);
+    for (path, _) in kinds.iter().filter(|k| *k.1) {
+        let shown = if path.is_empty() { "/" } else { path.as_str() };
+        let dimensions = docs[path].get("dimensions").map(Jv::to_v).unwrap_or(crate::expr::V::Absent);
+        rules.check("presented", &mut crate::rules::Vars(vec![("path", crate::rules::text(shown)), ("dimensions", dimensions)]))?;
+    }
     for (path, _) in kinds.iter().filter(|k| *k.1) {
         let (zarr, own, n, grid) = dataset(&docs[path]);
         arrays.insert(path.clone(), Dataset { zarr, own, grid });

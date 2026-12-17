@@ -160,13 +160,33 @@ fn median(v: &[f64]) -> f64 {
     if n % 2 == 1 { s[n / 2] } else { (s[n / 2 - 1] + s[n / 2]) / 2.0 }
 }
 
+/// The requests and the bytes a file's run of a source of `size` bytes may read: the limits
+/// `requests` and `bytes_read` where the caller set them (`crate::limits`), else their defaults,
+/// 2^20 + size / 64 and 2^24 + 2 × size.
+pub fn read_limits(size: u64, limits: &crate::limits::Limits) -> (u64, u64) {
+    (limits.or("requests", (1 << 20) + size / 64), limits.or("bytes_read", (1 << 24) + 2 * size))
+}
+
+/// Charges a request of `n` bytes to `stats`, refused past `limits` (requests, bytes) naming the
+/// limit it passes.
+pub fn charge(stats: &mut Stats, n: u64, limits: (u64, u64)) -> Res<()> {
+    stats.requests += 1;
+    stats.bytes += n;
+    if stats.requests > limits.0 {
+        return Err(Error::over("requests", format!("more than {} reads", limits.0)));
+    }
+    if stats.bytes > limits.1 {
+        return Err(Error::over("bytes_read", format!("more than {} read", limits.1)));
+    }
+    Ok(())
+}
+
 impl Planner {
     /// The planner of a run whose caller set `limits`: the requests and bytes it may read are the
-    /// limits `requests` and `bytes_read` where the caller set them (`crate::limits`).
+    /// limits `requests` and `bytes_read` where the caller set them ([`read_limits`]).
     pub fn limited(size: u64, remote: bool, concurrency: usize, limits: &crate::limits::Limits) -> Self {
         let mut p = Planner::new(size, remote, concurrency);
-        p.reads_limit = limits.or("requests", p.reads_limit);
-        p.bytes_limit = limits.or("bytes_read", p.bytes_limit);
+        (p.reads_limit, p.bytes_limit) = read_limits(size, limits);
         p
     }
 
@@ -188,8 +208,8 @@ impl Planner {
             seeded: Vec::new(),
             window: 1 << 16,
             last_end: None,
-            reads_limit: (1 << 20) + size / 64,
-            bytes_limit: (1 << 24) + 2 * size,
+            reads_limit: read_limits(size, &crate::limits::Limits::default()).0,
+            bytes_limit: read_limits(size, &crate::limits::Limits::default()).1,
             stats: Stats::default(),
             stage: Stage::Done,
             whole: false,
@@ -306,15 +326,7 @@ impl Planner {
     }
 
     fn charge(&mut self, n: u64) -> Res<()> {
-        self.stats.requests += 1;
-        self.stats.bytes += n;
-        if self.stats.requests > self.reads_limit {
-            return Err(Error::over("requests", format!("more than {} reads", self.reads_limit)));
-        }
-        if self.stats.bytes > self.bytes_limit {
-            return Err(Error::over("bytes_read", format!("more than {} read", self.bytes_limit)));
-        }
-        Ok(())
+        charge(&mut self.stats, n, (self.reads_limit, self.bytes_limit))
     }
 
     /// The counts and the model, as JSON.

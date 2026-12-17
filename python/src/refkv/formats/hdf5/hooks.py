@@ -9,11 +9,12 @@ reads a `rate` of NaN as a number; a string attribute `"NaN"` stays a string."""
 
 from __future__ import annotations
 
-import json
 import math
 import string
 import struct
 from typing import TYPE_CHECKING
+
+from refkv import _json
 
 if TYPE_CHECKING:
     from refkv._narrow import JSON
@@ -40,19 +41,24 @@ def _float_value(value: str, size: JSON) -> JSON:
 
 def _floats(value: JSON, datatype: JSON) -> JSON:
     """An HDF5 attribute's JSON value with each float of `datatype` (its described datatype)
-    that is a string decoded, in nested arrays and compounds' members."""
+    that is a string decoded, in nested arrays and compounds' members, a level at a time
+    (`refkv._json.rebuild`)."""
+    return _json.rebuild(value, datatype, _floats_step)
+
+
+def _floats_step(value: JSON, datatype: JSON) -> _json.Step:
     if not isinstance(datatype, dict):
-        return value
+        return None, value
     if isinstance(value, list):
-        return [_floats(v, datatype) for v in value]
+        return list, [(v, datatype) for v in value]
     if datatype.get("class") == "float" and isinstance(value, str):
-        return _float_value(value, datatype.get("size"))
+        return None, _float_value(value, datatype.get("size"))
     if datatype.get("class") == "compound" and isinstance(value, dict):
         listed = datatype.get("members")
         members = {name: m.get("datatype") for m in listed if isinstance(m, dict)
                    and isinstance(name := m.get("name"), str)} if isinstance(listed, list) else {}
-        return {k: _floats(v, members.get(k)) for k, v in value.items()}
-    return value
+        return dict, [(k, v, members.get(k)) for k, v in value.items()]
+    return None, value
 
 
 def zarr_document(document: bytes) -> bytes:
@@ -66,7 +72,7 @@ def zarr_document(document: bytes) -> bytes:
     if b"refkv_zarrified" not in document or not any(s in document for s in (b'"NaN"', b'Infinity"', b'"0x')):
         return document
     try:
-        meta = json.loads(document)
+        meta = _json.loads(document)
         attributes = meta["attributes"]
         datatypes = attributes["refkv_zarrified"]["hdf5"]["attributes"]
     except (ValueError, KeyError, TypeError):
@@ -74,4 +80,4 @@ def zarr_document(document: bytes) -> bytes:
     if not isinstance(attributes, dict) or not isinstance(datatypes, dict):
         return document
     meta["attributes"] = {k: _floats(v, datatypes.get(k)) for k, v in attributes.items()}
-    return json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode()
+    return _json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode()

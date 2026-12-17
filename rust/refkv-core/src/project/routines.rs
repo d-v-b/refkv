@@ -79,9 +79,9 @@ pub fn call(name: &str, p: &J) -> R<J> {
             // presented as (formats/npy/spec.md §3
             // <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>), with
             // its header's order and shape
-            // a routine has no caller's limits: the model's own, of a model that names no budget
+            // a routine has no caller's limits: the model's own
             let rules = rules::of("npy");
-            let header = crate::formats::npy::header::parse(text(p, "header")?, rules.without_budgets().limit("max_rank") as usize)
+            let header = crate::formats::npy::header::parse(text(p, "header")?, rules::defaults("npy").limit("max_rank") as usize)
                 .map_or_else(|e| bad(format!("not an NPY header: {e}")), Ok)?;
             let t = crate::formats::npy::header::dtype(rules, &header.descr).and_then(|t| crate::project::data_type::of(&t)).map_err(|e| Refused::NoCodec(e.to_string()))?;
             Ok(json!({
@@ -340,6 +340,16 @@ mod tests {
         let p = json!({"tags": tiles, "little_endian": true, "x_axis": 1, "row_length": 8, "chunk_shape": [4, 8]});
         assert_eq!(call("tiff_codecs", &p).unwrap(), json!([{"name": "imagecodecs_eer", "configuration": {
             "shape": [4, 8], "skipbits": 7, "horzbits": 2, "vertbits": 2}}]));
+    }
+
+    /// A routine of a model that names budgets reads the model's own limits: no caller's limits
+    /// reach it.
+    #[test]
+    fn npy_array_type_reads_a_header_of_a_model_with_budgets() {
+        assert!(rules::of("npy").budgets().next().is_some());
+        let header = "{'descr': '<u2', 'fortran_order': False, 'shape': (5, 3), }";
+        let t = call("npy_array_type", &json!({"header": header})).unwrap();
+        assert_eq!((&t["data_type"], &t["shape"], &t["endian"]), (&json!("uint16"), &json!([5, 3]), &json!("little")));
     }
 
     /// An EER image in strips whose last strip is short has no codec, and an IFD without both

@@ -23,7 +23,10 @@ fn err<T>(m: impl std::fmt::Display) -> Res<T> {
     Err(Error::rejected(format!("refkv.grib: {m}")))
 }
 
-/// The most points a grid may have (formats/grib/spec.md's budget).
+/// The most points of a field the codec decodes: a chunk's values, at most 2^31 by the codec's own
+/// specification (formats/grib/spec.md §3.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>). A plain
+/// rejection, not a budget: the codec decodes a chunk with no caller's limits.
 const MAX_POINTS: u64 = 1 << 31;
 
 /// The codec's configuration (the array's `codecs` entry): the field of the message to decode,

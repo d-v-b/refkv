@@ -5,11 +5,14 @@
   "limits": {
     "max_section": 1048576,
     "max_padding": 4096,
-    "max_index": 16777216
+    "max_index": 16777216,
+    "max_parallels": 8192
   },
   "budgets": {
     "max_section": "the octets of a message's section 1 to 5, which the parser reads and holds whole",
-    "max_padding": "the bytes between messages, or after the last, which the parser reads looking for the next message"
+    "max_padding": "the bytes between messages, or after the last, which the parser reads looking for the next message",
+    "max_index": "the bytes of each index file found beside the GRIB file, which the parser reads and holds whole",
+    "max_parallels": "the parallels between a pole and the equator (N) of a Gaussian grid, the latitude of each of whose rows takes time in proportion to N to compute"
   },
   "elements": {
     "about": "The IR of a GRIB file, a store run's: the GRIB file is object 0, described in place, and an index beside it, when the run found one, is held. L is a message's length, n a section's.",

@@ -266,6 +266,17 @@
                   }
                 ]
               },
+              "color_table_size": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ]
+              },
               "color_range": {
                 "oneOf": [
                   {
@@ -288,6 +299,7 @@
               "color_mode",
               "color_table_length",
               "color_table",
+              "color_table_size",
               "color_range"
             ],
             "additionalProperties": false

@@ -47,7 +47,22 @@ SOURCE_FILE = "refkv_source/file"
 
 # the members a format's table of budgets (formats/<p>/tests/budgets.json) may have, which
 # python/tests/ir/test_format_budgets.py describes
-BUDGET_MEMBERS = frozenset({"about", "limits", "tables", "resource", "ir"})
+BUDGET_MEMBERS = frozenset({"about", "limits", "described", "tables", "layouts", "resource", "ir", "read_around"})
+
+
+def nested_json(levels: int) -> object:
+    """A JSON value of arrays nested `levels` deep, an object at the bottom."""
+    value: object = {"bottom": 1}
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+def json_entry(mapping, key: str) -> Any:
+    """The JSON document `key` of an output's `mapping`, which holds it as bytes."""
+    value = dict(mapping)[key]
+    assert isinstance(value, bytes), key
+    return json.loads(value)
 
 
 def budget_tables() -> dict[str, dict[str, Any]]:

@@ -149,7 +149,9 @@ to reach them:
 - **Time points:** `T` is the number of consecutive links `TimePoint 0`,
   `TimePoint 1`, ... of the group `ResolutionLevel 0` (at least 1).
 - **Channels:** `C` is the number of consecutive links `Channel 0`, ... of
-  the group `ResolutionLevel 0/TimePoint 0` (at least 1).
+  the group `ResolutionLevel 0/TimePoint 0` (at least 1), which MUST be at most 1024, the budget
+  `ims.max_channels`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits))
+  (`budget: more than 1024 channels (limit "ims.max_channels")`).
 - `R × T × C` MUST be at most 100000, the budget `ims.max_datasets` (`budget: more than 100000
   datasets (limit "ims.max_datasets")`).
 - For every level `r < R`, time point `t < T` and channel `c < C`, the
@@ -189,8 +191,8 @@ are its first dataset's. Levels may differ in chunk shape and filters.
 ## 3. Metadata
 
 If the root group has a link `DataSetInfo`, it is followed and the group
-opened. Each of that group's links `Image`, `Channel c` (for `c < C`,
-when `C` is at most 64) and `TimeInfo` that exists is followed, the group opened, and its
+opened. Each of that group's links `Image`, `Channel c` (for `c < C`) and `TimeInfo` that
+exists is followed, the group opened, and its
 attributes read; a missing group has no attributes. These attributes are
 read as text ([§7.6](#76-attributes)) where present:
 
@@ -222,8 +224,13 @@ never rejects the input. It is text, or absent:
   bytes) or that start at a contiguous dataset's address (allocated, and
   lying within the file). The color table is the text of that data, by the
   rule for an attribute's text ([§2.1](#21-attributes-as-text)), if the datatype is a string (class
-  3), the dataspace is not null, there are no filters, the layout is compact
-  or contiguous and `n` is at most 2^18 bytes. Otherwise (a chunked or
+  3), the dataspace is not null, there are no filters and the layout is compact
+  or contiguous, however long it is ([§4](#4-output) takes a color only from a table of at most
+  2^18 bytes); the color tables read, of every channel, are at most 2^24 bytes in all, the budget
+  `ims.max_color_tables`, which a caller raises, a dataset's counted by its data's `n` bytes, whatever
+  its text, before they are read, and an attribute's by its text's bytes ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits))
+  (`budget: the color tables are more than 16777216 bytes in all (limit "ims.max_color_tables")`).
+  Otherwise (a chunked or
   filtered dataset, another datatype, an object that is not a dataset, or a
   structure that breaks a rule of [§7.1](#71-hdf5-structures)–[§7.6](#76-attributes) or [§7.9](#79-source-metadata-structures)) it is absent.
 - Otherwise it is absent.
@@ -322,7 +329,7 @@ digits of `floor(v × 255 + 0.5)` for each in turn.
 | color | its three values | when |
 |---|---|---|
 | the **base color** | `Color`'s three values | `Color` is present and they are each from 0 to 1 |
-| the **table color** | the last three values of the color table ([§3](#3-metadata); the table's top entry) | `ColorTableLength` is an integer `L` from 1 to 2^53 − 1, the color table is a list of `3 × L` decimals, and those three values are each from 0 to 1 |
+| the **table color** | the last three values of the color table ([§3](#3-metadata); the table's top entry) | `ColorTableLength` is an integer `L` from 1 to 2^53 − 1, the color table is a list of `3 × L` decimals, and those three values are each from 0 to 1; a table read from a dataset of more than 2^18 bytes has none |
 
 The channel's color is the first that exists, in this order:
 
@@ -477,8 +484,11 @@ the `l` bytes at `o`. In version 2, `l` MUST be at least 8, the `l`
 bytes at `o` MUST lie within the file and start with `OCHK`, and the
 block is the `l − 8` bytes at `o + 4`. Blocks are read in the order they
 are added. A continuation message with flag bit 1 (0x02, shared), a block
-that starts where an earlier block of the same header starts, and a header of
-more than 1000 blocks reject the input.
+that starts where an earlier block of the same header starts reject the input; a header of
+more than 1000 blocks refuses it, the HDF5 reader's budget `hdf5.max_header_blocks`, which a caller
+raises ([hdf5.md §8.3](../hdf5/spec.md#83-checks); `budget: an object header of more than 1000 blocks
+(limit "hdf5.max_header_blocks")`), as does a version 2 B-tree more than 16 levels deep
+(`hdf5.max_btree2_depth`), wherever the walk reads it.
 
 The header's **messages** are the messages of all its blocks other than
 continuation messages, in order. Message types that [§7.3](#73-groups-and-links)–[§7.6](#76-attributes) do not read are
@@ -571,7 +581,10 @@ start with `BTHD`, then version 0 and type `T` (byte 5). Its fields:
 | the root's number of records | 2 | 24 |
 
 `R` MUST be 24, 11 or 17 for type 1, 5 or 8 ([§7.5](#75-datasets-and-chunks) gives the record sizes
-of types 10 and 11), `N` MUST be at least `10 + R`, and `D` at most 16.
+of types 10 and 11), and `N` MUST be at least `10 + R`. A `D` of more than 16 refuses the input,
+the HDF5 reader's budget `hdf5.max_btree2_depth`, which a caller raises
+([hdf5.md §8.3](../hdf5/spec.md#83-checks); `budget: a version 2 B-tree more than 16 levels deep
+(limit "hdf5.max_btree2_depth")`), wherever the walk reads the tree ([§7.2](#72-object-headers)).
 
 - **Sizes** (exact integer arithmetic): a leaf holds at most
   `M(0) = floor((N − 10) / R)` records, and a record count takes
@@ -871,7 +884,12 @@ read so far calls for, all at once), the budget `ims.max_rounds`, which a caller
 dependent reads (limit "ims.max_rounds")`), and one past the references' budget
 ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). The walk of the source metadata
 ([formats/ims/source-model.md](source-model.md#the-walk)) never rejects the
-input: what it cannot read is not described, and its bytes are gaps.
+input: what it cannot read is not described, and its bytes are gaps. Past its budgets it
+refuses the input: more than 100000 objects, and 5 for each `Data` dataset, the budget
+`ims.max_objects` (`budget: more than 100000 objects, and 5 for each of the N Data datasets
+(limit "ims.max_objects")`), and objects more than 64 links deep, the budget `ims.walk_depth`
+(`budget: objects more than 64 links deep (limit "ims.walk_depth")`), each of which a caller
+raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)).
 
 **Rejected by the output.** These rejections are refkv's convention's, of the description the
 parser returned ([§7.10](#710-the-description)), for an output of refkv's: a dataset's filters that
@@ -956,7 +974,7 @@ It is a JSON object with these members:
 | `datatype` | the first dataset's datatype: `class`, `size` in bytes, `signed` (bit 3 of a fixed-point datatype's bit fields) and `byte_order` (`little` or `big`, by bit 0, of a fixed- or floating-point datatype; null for another class) |
 | `times`, `channels` | `T` and `C` |
 | `data` | each dataset `(r, t, c)`, in the order read: `level`, `time` and `channel`; `chunks`, the id of the IR element whose members are its chunks, null when it has none allocated; `grid`, its chunk grid's size (z, y, x); `object`, the id of its object's IR element, which keys its stored array, null when the IR has none; its `datatype`, `image_size`, `chunk` and `filters`, as `levels` and `datatype` give them; and `masked`, the number of its allocated chunks whose filter mask is not 0 |
-| `info` | the metadata's attributes as [§3](#3-metadata) reads them: `image`, of `Image`, `ext_min` and `ext_max` (each axis's decimal or null), `unit` and `name` (text or null); `channels`, of each `Channel c` (none when `C` is more than 64): `name`, `color_mode`, `color_table_length` (text or null), `color` (3 decimals or null), `color_range` (2 decimals or null), and `color_table`, the color table's text, null when it is absent or was not read (the base color decides the color first, or `ColorTableLength` is not an integer); `time_points`, when `T > 1`, `first` and `last`, the texts of `TimePoint1` and `TimePoint<T>`, else null |
+| `info` | the metadata's attributes as [§3](#3-metadata) reads them: `image`, of `Image`, `ext_min` and `ext_max` (each axis's decimal or null), `unit` and `name` (text or null); `channels`, of each `Channel c`: `name`, `color_mode`, `color_table_length` (text or null), `color` (3 decimals or null), `color_range` (2 decimals or null), `color_table`, the color table's text, null when it is absent or was not read (the base color decides the color first, or `ColorTableLength` is not an integer), and `color_table_size`, the bytes of the data of the dataset that holds it, null for an attribute's or none; `time_points`, when `T > 1`, `first` and `last`, the texts of `TimePoint1` and `TimePoint<T>`, else null |
 | `objects` | the number of objects the walk visited ([formats/ims/source-model.md](source-model.md#the-walk)) |
 
 A text is the attribute's text by [§2.1](#21-attributes-as-text), at any length: the 256-byte

@@ -67,12 +67,6 @@ fn is_table(tag: u16) -> bool {
 
 /// The largest integer a binary64 holds exactly, 2^53 − 1.
 pub(crate) const MAX_SAFE: u64 = (1 << 53) - 1;
-/// The most zero bytes a short last LZW strip's tail is read with, and the most bytes of the strip
-/// read for it (formats/tiff/spec.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>), whatever the
-/// caller's budgets `max_padding` and `max_tail_read`: a caller's lower value refuses a strip past it.
-pub(crate) const MAX_PADDING: u64 = 1 << 22;
-pub(crate) const MAX_TAIL_READ: u64 = 1 << 24;
 
 pub(crate) fn is_used(tag: u16) -> bool {
     is_table(tag) && tag != 270 && tag != 330
@@ -209,10 +203,16 @@ pub enum Loaded {
 }
 
 /// Why the layout, the description or refkv's plan stopped: the bytes to read first, a
-/// rejection, or the siblings the file names.
+/// rejection, a budget's refusal, or the siblings the file names. An `Error` becomes a rejection
+/// or a budget's refusal by its variant (`From<Error>`).
 pub(crate) enum Stop {
     Need(Vec<(u64, u64)>),
+    /// The input is rejected, by an error that is not a budget's: a step that tolerates a part
+    /// it cannot read (another page's format, say) matches this one alone.
     Reject(Error),
+    /// The input passes a budget (`Error::Budget`), which refuses it wherever the walk reads: no
+    /// step tolerates it.
+    Over(Error),
     /// The file names siblings (`Ask`, of the file's name when the parser knows it).
     Beside(Ask),
 }
@@ -334,9 +334,13 @@ pub(crate) enum Unit {
     Outside,
 }
 
+/// An error, as the walk stops at it: a budget's apart from any other rejection.
 impl From<Error> for Stop {
     fn from(e: Error) -> Self {
-        Stop::Reject(e)
+        match e {
+            Error::Budget(..) => Stop::Over(e),
+            e => Stop::Reject(e),
+        }
     }
 }
 
@@ -380,7 +384,6 @@ pub struct Tiff {
     layout_asked: Vec<(u64, u64)>,
     chain_window: u64,
     last_window: (u64, u64),
-    eager: u64,
     layout: Option<Layout>,
     /// IFD 0's strips as `emit_ifd_data` made them, (index, offset, length, form): what the planes
     /// of an ImageJ stack in one IFD repeat (`emit_data`)
@@ -393,6 +396,8 @@ pub struct Tiff {
     /// IFD extents, for pointer targets: start -> end
     extents: BTreeMap<u64, u64>,
     tries: u64,
+    /// the offsets pointer tags led to that were tried and are not an IFD the walk reads
+    not_ifds: HashSet<u64>,
     todo: Vec<(usize, u16, String, u64)>,
     ptr_state: u8,
     made: Vec<usize>,
@@ -421,6 +426,9 @@ pub struct Tiff {
     /// what the file's refinement keeps of the bytes the layout read, past them, for the stored
     /// arrays (`refine::Refine::keep`)
     kept: Option<refine::Kept>,
+    /// the file's Micro-Manager header (`micromanager`), once read: parsed once, though the run
+    /// asks for it again for each sibling
+    mm_read: std::sync::OnceLock<Option<Mm>>,
     /// the description of the file (`describe`), once the layout has read what it needs; the IR's
     /// elements it names are added when the parse is done (`finished_description`)
     description: Option<Description>,
@@ -489,13 +497,13 @@ impl Tiff {
             layout_asked: Vec::new(),
             chain_window: WINDOW,
             last_window: (0, 0),
-            eager: 0,
             layout: None,
             strips0: Vec::new(),
             imagej_planes: Vec::new(),
             imagej_strips: Vec::new(),
             extents: BTreeMap::new(),
             tries: 0,
+            not_ifds: HashSet::new(),
             todo: Vec::new(),
             ptr_state: 0,
             made: Vec::new(),
@@ -510,6 +518,7 @@ impl Tiff {
             order_el: 0,
             units: HashMap::new(),
             kept: None,
+            mm_read: std::sync::OnceLock::new(),
             description: None,
         }
     }
@@ -552,6 +561,24 @@ impl Tiff {
     /// tag's.
     fn chain_only(&self) -> bool {
         self.high.is_some()
+    }
+
+    /// Counts an offset tried for the IFDs pointer tags lead to: the one past the budget
+    /// `max_tries` refuses the input.
+    fn try_offset(&mut self, max_tries: u64) -> Res<()> {
+        if self.tries >= max_tries {
+            let what = format!("more than {max_tries} offsets tried for the IFDs pointer tags lead to");
+            return Err(self.rules.over("max_tries", what));
+        }
+        self.tries += 1;
+        Ok(())
+    }
+
+    /// The refusal of an input whose IFD at `offset`, at the budget `max_depth`'s depth, leads to
+    /// IFDs below it: SubIFDs, or an IFD a pointer tag names.
+    fn too_deep(&self, offset: u64) -> Error {
+        let most = self.rules.limit_u64("max_depth");
+        self.rules.over("max_depth", format!("the IFD at {offset} leads to IFDs more than {most} levels below the main chain"))
     }
 
     /// A pointer tag (formats/tiff/source-model.md
@@ -703,8 +730,17 @@ impl Tiff {
                 }
                 Phase::SubPlan => {
                     // the SubIFDs of the tree's IFDs at this depth, checked before they are read
-                    // (an NDPI's tree is its main chain: its SubIFDs are a pointer tag's)
-                    if self.depth >= 4 || self.chain_only() {
+                    // (an NDPI's tree is its main chain: its SubIFDs are a pointer tag's); at the
+                    // budget `max_depth`, an IFD with SubIFDs refuses the input
+                    if self.chain_only() {
+                        self.phase = Phase::Layout;
+                        continue;
+                    }
+                    if self.depth as u64 >= self.rules.limit_u64("max_depth") {
+                        let deepest = self.ifds.iter().find(|f| f.tree && f.depth == self.depth && f.field(330).is_some_and(|e| e.count > 0));
+                        if let Some(f) = deepest {
+                            return Err(self.too_deep(f.offset));
+                        }
                         self.phase = Phase::Layout;
                         continue;
                     }
@@ -747,7 +783,7 @@ impl Tiff {
                             {
                                 match self.describe(l.imagej.as_ref()) {
                                     Ok(d) => self.description = Some(d),
-                                    Err(Stop::Reject(m)) => return Err(m),
+                                    Err(Stop::Reject(m) | Stop::Over(m)) => return Err(m),
                                     Err(Stop::Beside(_)) => return Err(Error::internal("the description names siblings")),
                                     Err(Stop::Need(mut r)) => {
                                         r.sort_unstable();
@@ -763,12 +799,15 @@ impl Tiff {
                             self.layout = Some(l);
                             self.emit_data()?;
                             self.keep_tables();
-                            self.kept = self.refinement().and_then(|r| r.keep(self));
+                            self.kept = match self.refinement() {
+                                Some(r) => r.keep(self)?,
+                                None => None,
+                            };
                             self.heads.clear();
                             self.start_pointers();
                             self.phase = Phase::Pointers;
                         }
-                        Err(Stop::Reject(m)) => return Err(m),
+                        Err(Stop::Reject(m) | Stop::Over(m)) => return Err(m),
                         Err(Stop::Need(mut r)) => {
                             r.sort_unstable();
                             r.dedup();
@@ -932,8 +971,8 @@ impl Tiff {
         )
     }
 
-    /// The values the layout read whole (past the eager budget, such as a long
-    /// ImageDescription) become their elements' values, as smaller ones are.
+    /// The values the layout read whole that are not their elements' values yet (a tag's that
+    /// only the layout reads) become them.
     fn keep_tables(&mut self) {
         let mut put = Vec::new();
         for f in &self.ifds {
@@ -1197,12 +1236,13 @@ impl Tiff {
         )
     }
 
-    /// Asks for the out-of-line values of the IFDs read since the last time: those
-    /// the profile reads whatever their size, every IFD's tile and strip tables (the
-    /// source metadata lists the tiles of every IFD with both tables, formats/tiff/source-model.md
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>), and
-    /// others up to 64 KiB (within the eager budget). None when there are none to read, or
-    /// once they are read.
+    /// Asks for the out-of-line values of the IFDs read since the last time, whatever their size:
+    /// every IFD's tile and strip tables (the source metadata lists the tiles of every IFD with
+    /// both tables, formats/tiff/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>), the
+    /// values of the tags the profile reads (its table's, its layout's and the pointer tags'), and
+    /// the small numeric values of the others. None when there are none to read, or once they are
+    /// read.
     fn read_values(&mut self) -> Res<Option<Step>> {
         if !self.asked_values.is_empty() {
             let asked = std::mem::take(&mut self.asked_values);
@@ -1223,8 +1263,7 @@ impl Tiff {
             self.fed.clear();
             self.ir.sort_values();
         }
-        let max_decode = self.rules.limit("max_decode") as u64;
-        let eager_limit = self.rules.limit("eager_decode") as u64;
+        let max_depth = self.rules.limit_u64("max_depth");
         let mut want: BTreeMap<(u64, u64), Vec<u32>> = BTreeMap::new();
         for k in 0..self.ifds.len() {
             let f = &self.ifds[k];
@@ -1244,18 +1283,13 @@ impl Tiff {
                         continue;
                     }
                 }
-                let required = (e.tag == 330 && f.tree && f.depth < 4 && !e.dup) || (!e.dup && tables.contains(&e.tag));
+                let required = (e.tag == 330 && f.tree && (f.depth as u64) < max_depth && !e.dup) || (!e.dup && tables.contains(&e.tag));
                 let describe = !e.dup && (self.table(e.tag) || self.layout_tag(e.tag) || self.is_pointer(e.tag, e.typ));
-                let eager = describe && n <= max_decode && (want.contains_key(&(e.off, n)) || self.eager + n <= eager_limit);
                 // every numeric value of at most 1024 bytes is held, whatever its tag
                 // (`ir::SMALL_VALUE`)
                 let shown = n <= crate::ir::SMALL_VALUE && e.typ != 7 && type_size(e.typ).is_some();
-                if required || eager || shown {
-                    let w = want.entry((e.off, n)).or_default();
-                    if w.is_empty() && !required && eager {
-                        self.eager += n;
-                    }
-                    w.push(v);
+                if required || describe || shown {
+                    want.entry((e.off, n)).or_default().push(v);
                 }
             }
         }
@@ -1568,8 +1602,18 @@ impl Tiff {
     /// The file's Micro-Manager header, when it has one (formats/tiff/spec.md §7.5
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>):
     /// the index map's and the summary's headers at their places, a summary that is a JSON object.
-    /// Anything else is a TIFF like another.
-    fn micromanager(&self) -> Got<Option<Mm>> {
+    /// Anything else is a TIFF like another. A summary past the budget `max_summary` refuses the
+    /// input once the headers are a stack's, before the summary is read.
+    fn micromanager(&self) -> Got<Option<&Mm>> {
+        if let Some(read) = self.mm_read.get() {
+            return Ok(read.as_ref());
+        }
+        let read = self.read_micromanager()?;
+        Ok(self.mm_read.get_or_init(|| read).as_ref())
+    }
+
+    /// [`Tiff::micromanager`], read from the bytes held.
+    fn read_micromanager(&self) -> Got<Option<Mm>> {
         if !self.le || self.big || !self.within(0, 40) {
             return Ok(None);
         }
@@ -1579,17 +1623,37 @@ impl Tiff {
             return Ok(None);
         }
         let (index, length) = (word(&head, 4) as u64, word(&head, 28) as u64);
-        if length > 1 << 24 || !self.within(40, length) || !self.within(index, 8) {
+        if !self.within(40, length) || !self.within(index, 8) {
             return Ok(None);
         }
-        // its numbers as serde_json reads them without arbitrary_precision: a summary with a
-        // number not finite in binary64 (1e400), or with serde_json's number token, is not one
-        let text = self.at(40, length)?;
-        let summary = std::str::from_utf8(&text).ok().and_then(crate::infra::json::parse_binary64);
-        let Some(summary @ J::Object(_)) = summary else { return Ok(None) };
         let h = self.at(index, 8)?;
         let n = word(&h, 4) as u64;
         if word(&h, 0) != 3453623 || n == 0 || !self.within(index + 8, 20 * n) {
+            return Ok(None);
+        }
+        // a summary past the budget, before its contents are read
+        let most = self.rules.limit_u64("max_summary");
+        if length > most {
+            let what = format!("the Micro-Manager summary at 40 is {length} bytes, more than {most}");
+            return Err(self.rules.over("max_summary", what).into());
+        }
+        // its numbers as serde_json reads them without arbitrary_precision: a summary with a
+        // number not finite in binary64 (1e400, or an integer of 400 digits), or with serde_json's
+        // number token, is not one. It is read once, as deep as it nests within the caller's
+        // `json_depth`: a summary nested deeper refuses, naming the limit, whatever else is wrong
+        // with it (its bytes are `max_summary`'s, checked above).
+        let text = self.at(40, length)?;
+        let Ok(t) = std::str::from_utf8(&text) else { return Ok(None) };
+        let mut within = crate::infra::json::Within::of(self.rules.limits());
+        within.bytes = u64::MAX;
+        let rules = crate::infra::deep::Rules { numbers: crate::infra::deep::Numbers::Finite, once: false };
+        // held so that a read the parse waits on drops it a level at a time
+        let summary = match crate::infra::json::parse_binary64_deep(t, &within, rules) {
+            Err(e) if e.limit().is_some() => return Err(e.into()),
+            Err(_) => return Ok(None),
+            Ok(v) => crate::infra::deep::Json(v),
+        };
+        if !summary.is_object() {
             return Ok(None);
         }
         let b = self.at(index + 8, 20 * n)?;
@@ -1600,7 +1664,7 @@ impl Tiff {
             position: word(e, 12),
             ifd: word(e, 16),
         }).collect();
-        Ok(Some(Mm::new(summary, entries)))
+        Ok(Some(Mm::new(summary.take(), entries)))
     }
 
     /// The next read of a Micro-Manager file's IFDs ahead of the main chain, so that a stack of
@@ -1734,7 +1798,7 @@ impl Tiff {
             }
         }
         let mm = if ome.is_none() { self.micromanager()? } else { None };
-        if let Some(m) = &mm {
+        if let Some(m) = mm {
             self.mm_family(m)?;
             return Ok(Layout { imagej: None });
         }
@@ -1788,7 +1852,7 @@ impl Tiff {
                 ome = read_ome(t, &self.rules)?;
             }
         }
-        let mm = if ome.is_none() { self.micromanager()? } else { None };
+        let mm = if ome.is_none() { self.micromanager()?.cloned() } else { None };
         self.set.identity = match (&ome, &mm) {
             (Some(o), _) => o.uuid.clone(),
             (_, Some(m)) => m.summary["UUID"].as_str().map(str::to_string),
@@ -2179,9 +2243,10 @@ impl Tiff {
         }
     }
 
-    /// The IFDs pointer tags lead to: an alias when read before; else, within
-    /// depth 4 and 10,000 tries, the IFD at the offset when its entries lie within
-    /// the file and it overlaps no IFD read. None when there are none left.
+    /// The IFDs pointer tags lead to: an alias when read before; else the IFD at the offset when
+    /// its entries lie within the file and it overlaps no IFD read. An offset tried past the
+    /// budget `max_tries`, or an IFD past the budget `max_depth`, refuses the input. None when
+    /// there are none left.
     fn pointers(&mut self) -> Res<Option<Step>> {
         loop {
             match self.ptr_state {
@@ -2190,28 +2255,41 @@ impl Tiff {
                         return Ok(None);
                     }
                     let todo = std::mem::take(&mut self.todo);
-                    let max_depth = self.rules.limit("max_depth") as u32;
-                    let max_tries = self.rules.limit("max_tries") as u64;
+                    let (max_depth, max_tries) = (self.rules.limit_u64("max_depth"), self.rules.limit_u64("max_tries"));
                     let mut cands = Vec::new();
+                    // an IFD at the budget `max_depth`'s depth whose pointer may lead to an IFD
+                    // (its offset within the file, not read yet), taken after the others: an
+                    // offset a shallower IFD's pointer of the batch tries is read there, and this
+                    // one is an alias of it; an offset an earlier batch tried that is not an IFD
+                    // is tried again as a shallower pointer's would be, since raising the budget
+                    // reads nothing new of it
+                    let mut deep = Vec::new();
+                    let mut tried = HashSet::new();
                     for (k, _tag, name, o) in todo {
                         let parent = self.ifds[k].el;
                         if let Some(&t) = self.by_offset.get(&o) {
                             let el = self.ifds[t].el;
                             self.ir.alias(parent, &name, NO_INDEX, el)?;
-                        } else if self.ifds[k].depth < max_depth && self.tries < max_tries {
-                            self.tries += 1;
-                            if o >= self.hs && self.within(o, self.cs()) {
-                                cands.push(Pending {
-                                    parent,
-                                    name,
-                                    nidx: NO_INDEX,
-                                    offset: o,
-                                    depth: self.ifds[k].depth + 1,
-                                    tree: false,
-                                    from: None,
-                                });
-                            }
+                            continue;
                         }
+                        let candidate = o >= self.hs && self.within(o, self.cs());
+                        if candidate && self.ifds[k].depth as u64 >= max_depth {
+                            deep.push((k, name, o));
+                            continue;
+                        }
+                        self.try_offset(max_tries)?;
+                        if candidate {
+                            tried.insert(o);
+                            cands.push(Pending { parent, name, nidx: NO_INDEX, offset: o, depth: self.ifds[k].depth + 1, tree: false, from: None });
+                        }
+                    }
+                    for (k, name, o) in deep {
+                        if !tried.contains(&o) && !self.not_ifds.contains(&o) {
+                            return Err(self.too_deep(self.ifds[k].offset));
+                        }
+                        self.try_offset(max_tries)?;
+                        let parent = self.ifds[k].el;
+                        cands.push(Pending { parent, name, nidx: NO_INDEX, offset: o, depth: self.ifds[k].depth + 1, tree: false, from: None });
                     }
                     if cands.is_empty() {
                         continue;
@@ -2224,6 +2302,7 @@ impl Tiff {
                 1 => {
                     // keep the candidates whose entries are within the file and overlap no IFD read
                     let pending = std::mem::take(&mut self.pending);
+                    let tried_now: Vec<u64> = pending.iter().map(|p| p.offset).collect();
                     let mut keep = Vec::new();
                     let mut more = Vec::new();
                     let mut accepted = HashSet::new();
@@ -2254,6 +2333,7 @@ impl Tiff {
                     for o in &accepted {
                         self.extents.remove(o);
                     }
+                    self.not_ifds.extend(tried_now.into_iter().filter(|o| !accepted.contains(o) && !self.by_offset.contains_key(o)));
                     self.pending = keep;
                     self.ptr_state = 2;
                     if !more.is_empty() {
@@ -2462,19 +2542,6 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
     Ok(Box::new(crate::formats::tiff::set::TiffSet::new(ir, objects, keys)?))
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::infra::lzw;
-    #[test]
-    fn the_profiles_padding_limit_is_within_one_code_table() {
-        // the most zeros an LZW tail is read with: a tail of that many zeros is one the padding
-        // role allows, so tail's own error is never what rejects an input
-        let d = lzw::tests::sample(300);
-        let e = lzw::tests::encode(&d);
-        assert!(lzw::tail(&e, lzw::scan(&e, 300).unwrap(), super::MAX_PADDING).is_ok());
-    }
-}
-
 /// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
@@ -2483,5 +2550,20 @@ impl crate::formats::Store for Store {
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys)
+    }
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+
+    /// An error stops the walk as a budget's refusal where it is one, which no step that tolerates
+    /// a rejection matches, and as a rejection otherwise.
+    #[test]
+    fn a_budget_error_stops_the_walk_apart_from_a_rejection() {
+        assert!(matches!(Stop::from(Error::over("tiff.max_ifds", "more")), Stop::Over(Error::Budget(..))));
+        for e in [Error::rejected("no"), Error::internal("bug")] {
+            assert!(matches!(Stop::from(e), Stop::Reject(_)));
+        }
     }
 }

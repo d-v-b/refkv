@@ -5,7 +5,7 @@
 //! their `Serialize`'s.
 
 use serde::Serialize;
-use serde_json::{Map, Value as J};
+use serde_json::Value as J;
 
 /// A file's description (or a shard's in a store): its header's length, its `__metadata__`, each
 /// tensor as its entry gives it, in the header's order, and the IR's elements.
@@ -21,7 +21,7 @@ pub struct Description {
 impl crate::parsed::Description for Description {}
 
 /// A tensor's header entry: its name, `dtype`, shape and `data_offsets`, and its other members,
-/// as source metadata.
+/// as source metadata (an object, as deep as the header nests it).
 #[derive(Clone, Debug, Serialize)]
 pub struct Tensor {
     pub name: String,
@@ -29,7 +29,7 @@ pub struct Tensor {
     pub shape: Vec<u64>,
     pub data_offsets: [u64; 2],
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub extra: Option<Map<String, J>>,
+    pub extra: Option<crate::infra::deep::Json>,
 }
 
 /// The IR's elements of the header's length, the header, and each tensor's data, where it has

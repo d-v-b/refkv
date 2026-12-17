@@ -1,13 +1,54 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "ndpi.max_depth": {
+      "input": "ndpi_pointers.ndpi",
+      "value": 0,
+      "past": {
+        "make": "pointers_5_deep"
+      }
+    },
+    "ndpi.max_frame_read": {
+      "input": "edge_ndpi_frames.ndpi",
+      "value": 8,
+      "past": {
+        "make": "frame_header_past_the_default"
+      }
+    },
     "ndpi.max_ifds": {
       "input": "edge_ndpi_focal_coarse.ndpi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "its default is 100000 IFDs: an input past it has more IFDs than that, each of which the parser reads and holds, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
+      }
     },
     "ndpi.max_stream_read": {
       "input": "ndpi_jpegxr_cy5.ndpi",
-      "value": 8
+      "value": 8,
+      "past": {
+        "make": "stream_header_past_the_default"
+      }
+    },
+    "ndpi.max_tries": {
+      "input": "ndpi_pointers.ndpi",
+      "value": 0,
+      "past": {
+        "make": "pointers_to_10001_offsets"
+      }
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/ndpi/mod.rs",
+      "text": "MAX_FRAME_READ",
+      "bound": "ndpi.max_frame_read",
+      "was": "a strip whose JPEG frame header is not within 2^20 bytes taken as one range"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/ndpi/describe.rs",
+      "text": "budget.min(super::MAX_STREAM_READ)",
+      "bound": "ndpi.max_stream_read",
+      "was": "a JPEG XR stream's header looked for within 2^16 bytes, whatever ndpi.max_stream_read, past it a plain rejection"
+    }
+  ]
 }

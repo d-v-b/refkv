@@ -27,7 +27,6 @@ name and `<o>` a decimal name index.
 | `<D>/attributes.json` | object | | the document of a node (an explicit group or a dataset, [formats/n5/spec.md §2](../../formats/n5/spec.md#2-nodes)): held, extent `(0, s)` |
 | `<D>/attributes.json/<m>` | value | `ascii[n]` | the value of the document's top-level member named `<m>` (below), its bytes as written: the member's JSON text |
 | `<D>/attributes.json/gaps/<o>` | gap | | the rest of the document at offset `<o>`: braces, member names, colons, commas and whitespace (the whole document when it has no member) |
-| `<D>/attributes.json/json` | value | `ascii[s]` | in place of the members and gaps, the whole document, when it has more than 4096 top-level members |
 | any other key | object | | every other object: a block, an other object ([formats/n5/spec.md §6](../../formats/n5/spec.md#6-other-objects)), a candidate's document that is not read ([formats/n5/spec.md §2](../../formats/n5/spec.md#2-nodes)); referenced (one leaf, its whole source) when its size is not 0, empty otherwise |
 
 **Members.** A document's top-level members are its values' elements in the order the document

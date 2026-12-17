@@ -197,11 +197,15 @@ impl Values<'_> {
         })
     }
 
+    /// An XML variant element's JSON, a level at a time (`crate::infra::deep`): as deep as the
+    /// document's elements.
     fn xml_json(&mut self, i: u32) -> crate::error::Res<J> {
         let ir = self.ir;
         if ir.kind[i as usize] == STRUCT {
-            let records = ir.children(i).iter().map(|&c| Ok((self.source_name(c), self.xml_json(c)?))).collect::<crate::error::Res<Vec<_>>>()?;
-            return Ok(pairs_or_object(records));
+            return crate::infra::deep::grow(|| {
+                let records = ir.children(i).iter().map(|&c| Ok((self.source_name(c), self.xml_json(c)?))).collect::<crate::error::Res<Vec<_>>>()?;
+                Ok(pairs_or_object(records))
+            });
         }
         let Val::Str(v) = self.value(i)? else {
             return Err(Error::internal(format!("element {i} is not XML text")));

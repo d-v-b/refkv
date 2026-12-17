@@ -60,10 +60,11 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
   names it by HDF5's search of the file, which takes a group's links in the order the group stores
   them: by name in a group of the original format, as the canonical path does, but by creation
   order or a hash in one of the newer, which the description does not record;
-- an input whose links would present or walk more than `COPIES` times what its own nodes and links
-  do (keys, values and steps, `_Budget`), and more than `FLOOR`, is `Rejected`, as is one whose
-  links would present a node deeper than `DEPTH` groups (and than its own nodes): `HDFParser`
-  presents every copy, however many;
+- an input whose links would present or walk more than `hdf5.layout_work` times what its own nodes
+  and links do (keys, values and steps, `_Budget`), or `FLOOR` where more, passes that budget, as
+  one whose links would present a node deeper than `hdf5.layout_depth` groups (and than its own
+  nodes) passes that one:
+  `BudgetExceeded`, read with the budget raised; `HDFParser` presents every copy, however many;
 
 - the chunks of variable-length strings, which `HDFParser` reads at parse time and inlines;
 - refkv's chunk grid, where refkv splits a large contiguous dataset into chunks within its
@@ -127,7 +128,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
-from refkv.errors import Rejected
+from refkv.errors import BudgetExceeded, Rejected
 from refkv.formats.hdf5.routines import Hdf5Hierarchy, hdf5_attributes, hdf5_hierarchy
 from refkv.layouts import dump
 from refkv.layouts.virtualizarr._common import _fill_value_coded, _node_name, _nonfinite, _without_byte_axis
@@ -145,13 +146,9 @@ VLEN_UTF8: dict[str, object] = {"name": "vlen-utf8", "configuration": {}}  # as 
 NUMERIC = frozenset(["integer", "float", "enum", "bitfield"])  # HDF5 datatype classes FillValueCoder encodes
 LINKS = "_LINKS"  # the HDF5 convention's record of a group's links, which the layout presents as nodes
 HOPS = 16  # the soft links HDF5 follows in one path at most (H5Pset_nlinks's default)
-DEPTH = 64
-"""The most groups a path the layout presents a node at may pass through, links followed, where
-the file's own nodes are not deeper: deeper is `Rejected`."""
-COPIES = 8
-"""How many times what presenting an input's own nodes and parsing its links' paths spends
-(`_Budget`) the layout spends at most, links followed, where that is more than `FLOOR`: more is `Rejected`."""
-FLOOR = 1 << 26
+FLOOR = 1 << 23
+"""The units of work the budget `hdf5.layout_work` counts times of where the input's own nodes and
+links spend less (`_Budget`): so that a small input's links may present it many times over."""
 STEP = 32  # the cost of a step of the walk (but a step to a group above: 1) or of a link's resolution, and of an
 # entry beyond its key and value
 REFERENCE = 64  # the cost of an entry's value that is not bytes (a reference to the source's)
@@ -384,13 +381,15 @@ def _size(value: object) -> int:
 
 
 class _Budget:
-    """What the layout may spend presenting an input: `COPIES` times what the walk of the nodes the
-    HDF5 convention presents spends, links not followed, and what parsing its links' paths does,
-    or `FLOOR` where more (None for no limit: `spent` then counts). Each step of the walk and of
-    a link's resolution, and each entry written, is spent before it is taken."""
+    """What the layout may spend presenting an input: `copies` (the budget `hdf5.layout_work`) times
+    what the walk of the nodes the HDF5 convention presents spends, links not followed, and what
+    parsing its links' paths does, or times `FLOOR` where that is more (`own` None for no limit:
+    `spent` then counts). Each step of the walk and of a link's resolution, and each entry written,
+    is spent before it is taken."""
 
-    def __init__(self, own: int | None) -> None:
-        self.left = None if own is None else max(COPIES * own, FLOOR)
+    def __init__(self, own: int | None, copies: int = 0) -> None:
+        self.copies = copies
+        self.left = None if own is None else copies * max(own, FLOOR)
         self.spent = 0
 
     def spend(self, cost: int) -> None:
@@ -399,9 +398,10 @@ class _Budget:
             return
         self.left -= cost
         if self.left < 0:
-            raise Rejected(f"an HDF5 file whose presentation, its links followed, takes more than {COPIES} times "
-                           "the work of presenting its own nodes and parsing its links' paths, and more than "
-                           f"{FLOOR} units")
+            raise BudgetExceeded(f"budget: an HDF5 file whose presentation, its links followed, takes more than "
+                                 f"{self.copies} times the work of presenting its own nodes and parsing its links' "
+                                 f'paths, or of {FLOOR} units where that is more (limit "hdf5.layout_work")',
+                                 limit="hdf5.layout_work", format="hdf5")
 
 
 def _links(pr: Hdf5Hierarchy) -> dict[str, dict[str, str]]:
@@ -571,12 +571,14 @@ def _names(axes: list[Axis], at: str, given: list[str | None] | None) -> list[st
     return out
 
 
-def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]]) -> Written:
+def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]], copies: int, depth: int) -> Written:
     """An HDF5 input as `HDFParser` presents it, from the HDF5 convention's hierarchy, an edge
     chunk the convention copies written as bytes: each node at its own path and at each path its
     links reach it by, walked depth first (`virtualizarr/parsers/hdf/hdf.py`,
-    `_construct_manifest_group`). `Rejected` deeper than `DEPTH` (or the file's own nodes) or past
-    the `_Budget`, of what the walk of the nodes alone spends: so a file with no links is not."""
+    `_construct_manifest_group`). `BudgetExceeded` deeper than `depth` groups (the budget
+    `hdf5.layout_depth`) and than the file's own nodes, or past the `_Budget` of `copies`
+    (`hdf5.layout_work`) times what the walk of the nodes alone spends: so a file with no links is
+    not, at one time or more."""
     nodes = pr.nodes()
     docs: dict[str, tuple[dict[str, Any], list[str | None] | None]] = {}
     entries = {path: _node(pr, path, token, axes=axes.get(path), docs=docs) for path in nodes}
@@ -588,10 +590,11 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]]) -> Wri
             above, _, name = path.rpartition("/")
             parent[path] = above
             children[above][name] = path
-    deepest = max([DEPTH, *(path.count("/") + 1 for path in nodes if path)])
+    deepest = max([depth, *(path.count("/") + 1 for path in nodes if path)])
     alone = _Budget(None)
-    _walk(entries, children, parent, deepest, alone, None)
-    budget = _Budget(alone.spent + sum(STEP + len(target) for named in links.values() for target in named.values()))
+    _walk(entries, children, parent, deepest, depth, alone, None)
+    budget = _Budget(alone.spent + sum(STEP + len(target) for named in links.values() for target in named.values()),
+                     copies)
     members = {group: dict(named) for group, named in children.items()}
     resolver = _Resolver(children, links, budget)
     for group, named in links.items():
@@ -611,18 +614,20 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]]) -> Wri
                                                                        allow_nan=token)
 
     out = Written()
-    _walk(entries, members, parent, deepest, budget, out, again)
+    _walk(entries, members, parent, deepest, depth, budget, out, again)
     return out
 
 
 def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str]], parent: Mapping[str, str],
-          deepest: int, budget: _Budget, out: Written | None,
+          deepest: int, limit: int, budget: _Budget, out: Written | None,
           again: Callable[[str, str], bytes | None] | None = None) -> None:
     """Each node's `entries` into `out` (None to spend alone) at each path the walk of each
     group's `members` from the root reaches it by, depth first, a member that holds (or is) a
     group the walk is in not followed, its `zarr.json` the one `again` gives for it at that path
-    where it gives one; each step spent from `budget`. `Rejected` for a node deeper than
-    `deepest` groups."""
+    where it gives one; each step spent from `budget`. `BudgetExceeded` for a node deeper than
+    `deepest` groups: the budget `hdf5.layout_depth`'s value `limit`, or the file's own nodes'
+    depth where they are deeper. The message states the limit, and the nodes' depth where it is
+    the one passed: a limit raised below it refuses the input again."""
     held: dict[str, int] = {}  # each group that holds (or is) a group the walk is in, how many times
     # ("enter", node, its key's prefix, depth) and ("leave", group); a prefix is made on entering
     stack: list[tuple[str, str, str, int]] = [("enter", "", "", 0)]
@@ -636,7 +641,9 @@ def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str
         if group and held.get(node):
             continue  # it holds a group the walk is in: it would present that group again below itself
         if depth > deepest:
-            raise Rejected(f"a link that presents an HDF5 node more than {deepest} groups deep")
+            own = f", and deeper than the file's own nodes, {deepest} groups deep" if deepest > limit else ""
+            raise BudgetExceeded(f"budget: a link that presents an HDF5 node more than {limit} groups deep{own} "
+                                 '(limit "hdf5.layout_depth")', limit="hdf5.layout_depth", format="hdf5")
         for k, v in entries[node].items():
             if k == "zarr.json" and again is not None and (redone := again(node, prefix[:-1])) is not None:
                 v = redone  # noqa: PLW2901
@@ -732,5 +739,7 @@ def write(parsed: Parsed, token: bool, links_and_references: bool = False) -> Wr
     (`OPTIONS`)."""
     pr = hdf5_hierarchy(parsed)
     axes = _axes(parsed.description)
-    return _linked(pr, token, axes) if links_and_references else _hdf5(pr, token, axes)
+    if links_and_references:
+        return _linked(pr, token, axes)
+    return _hdf5(pr, token, axes, parsed.ir.limit("hdf5.layout_work"), parsed.ir.limit("hdf5.layout_depth"))
 

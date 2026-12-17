@@ -125,27 +125,65 @@ fn record(out: &mut Out, profile: &str, members: Map<String, J>) -> Res<()> {
     }
     let key = format!("{SOURCE_NODE}/zarr.json");
     let mut doc = match out.entries.iter().find(|e| e.0 == key) {
-        Some(e) => serde_json::from_slice(&e.1).map_err(|e| Error::internal(format!("{key}: {e}")))?,
+        // as deep as the document nests (`deep::from_slice`), taken apart a level at a time
+        Some(e) => crate::infra::deep::from_slice(&e.1, &crate::infra::json::Within::OWN).map_err(|e| Error::internal(format!("{key}: {e}")))?,
         None => group_doc(Map::new()),
     };
-    let attributes = doc["attributes"].as_object().cloned().unwrap_or_default();
-    let mut own = attributes.get(CONVENTION_KEY).and_then(|p| p[profile].as_object()).cloned().unwrap_or_default();
+    let mut attributes = match doc.get_mut("attributes").map(J::take) {
+        Some(J::Object(m)) => m,
+        other => {
+            other.map(crate::infra::deep::drop_json);
+            Map::new()
+        }
+    };
+    let mut own = Map::new();
+    if let Some(mut property) = attributes.remove(CONVENTION_KEY) {
+        if let Some(J::Object(o)) = property.get_mut(profile).map(J::take) {
+            own = o;
+        }
+        crate::infra::deep::drop_json(property);
+    }
     for (m, v) in members {
         if own.insert(m.clone(), v).is_some() {
+            crate::infra::deep::drop_json(J::Object(own));
+            crate::infra::deep::drop_json(J::Object(attributes));
+            crate::infra::deep::drop_json(doc);
             return Err(Error::internal(format!("{key} already has the member {m}")));
         }
     }
-    let mut attributes = attributes;
-    attributes.remove(CONVENTION_KEY);
-    attributes.remove("zarr_conventions");
+    if let Some(c) = attributes.remove("zarr_conventions") {
+        crate::infra::deep::drop_json(c);
+    }
     doc["attributes"] = J::Object(declare(attributes, profile, None, Some(J::Object(own))));
     out.json(&key, &doc);
+    crate::infra::deep::drop_json(doc);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Members are set on `refkv_source`'s document however deep its attributes nest (past
+    /// serde_json's recursion limit of 128), the rest of the document kept.
+    #[test]
+    fn members_are_recorded_on_a_source_node_that_nests_past_128_levels() {
+        let mut out = Out::new("https://h/a.dcm");
+        let mut deep = json!(1);
+        for _ in 0..300 {
+            deep = json!([deep]);
+        }
+        let mut attributes = Map::new();
+        attributes.insert("deep".into(), deep.clone());
+        let key = format!("{SOURCE_NODE}/zarr.json");
+        out.json(&key, &group_doc(declare(attributes, "dicom", None, Some(json!({"a": 1})))));
+        record(&mut out, "dicom", Map::from_iter([("b".to_string(), json!(2))])).unwrap();
+        let text = std::str::from_utf8(&out.entries[0].1).unwrap();
+        let doc = crate::infra::deep::from_str(text, &crate::infra::json::Within::OWN).unwrap();
+        assert_eq!(doc["attributes"]["deep"], deep);
+        assert_eq!(doc["attributes"][CONVENTION_KEY]["dicom"], json!({"a": 1, "b": 2}));
+        crate::infra::deep::drop_json(doc);
+    }
 
     /// The root's `source` gains the size after its URL, however deep the root's source metadata
     /// nests (past serde_json's recursion limit of 128).

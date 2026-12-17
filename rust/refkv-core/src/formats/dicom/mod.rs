@@ -650,17 +650,12 @@ impl Dicom {
                 if end.is_none() && el.tag == SEQUENCE_END && el.length == 0 {
                     return Ok(Act::Complete(el.value));
                 }
-                // within a sequence of defined length, or after Pixel Data, whose failure the scan
-                // reads around, the fixed levels; else the caller's, which the profile's walk
-                // refuses the input past
-                let soft = self.stack.iter().any(|s| s.tolerant || matches!(s.f, Frame::Data { after: true, .. }));
-                let most = if soft { SOFT_DEPTH } else { most_depth(&self.rules) };
-                if soft && el.tag == ITEM {
-                    soft_past(depth, most_depth(&self.rules))?;
-                }
-                if el.tag != ITEM || depth >= most {
+                if el.tag != ITEM {
                     return reject("expected an item");
                 }
+                // past the caller's levels, the budget's refusal, within a sequence of defined
+                // length or after Pixel Data, whose failure the scan reads as bytes, too
+                past_depth(depth, most_depth(&self.rules))?;
                 if el.undefined() {
                     return Ok(Act::Push(Slot {
                         f: Frame::Data { pos: el.value, end: container, defined: false, enc, depth: depth + 1, top: false, after: false },
@@ -1167,7 +1162,7 @@ impl Dicom {
         // as deep as the file: dropped a level at a time should the IR's elements stop first
         let mut model = crate::infra::deep::Json(model);
         let size = self.b.size;
-        let mut e = Emit { b: &self.b, ir: &mut self.ir, depth: most_depth(&self.rules), soft: 0 };
+        let mut e = Emit { b: &self.b, ir: &mut self.ir, depth: most_depth(&self.rules) };
         let pixel_el = e.file(&img, &lay, tail)?;
         let trailing = (tail < size).then(|| Span { offset: tail, bytes: size - tail });
         self.facts = Some(describe(&img, &lay, pixel_el, std::mem::take(&mut model.0), trailing));
@@ -1515,9 +1510,6 @@ struct Emit<'a> {
     ir: &'a mut Ir,
     /// the levels of items it walks into (`most_depth`)
     depth: u32,
-    /// the sequences it emits that are their bytes should they break a rule, around the one it
-    /// emits, and the elements after Pixel Data: within them, items nest to `SOFT_DEPTH`
-    soft: u32,
 }
 
 impl Emit<'_> {
@@ -1570,13 +1562,11 @@ impl Emit<'_> {
             pos = self.named(d, &el, enc, size, 0, &mut names, eot_layout)?;
         }
         pos = lay.end;
-        // after Pixel Data, the elements the source metadata read within the fixed levels
-        self.soft += 1;
+        // after Pixel Data, the elements the source metadata read
         while pos < tail {
             let el = self.b.header(pos, size, enc)?;
             pos = self.named(d, &el, enc, size, 0, &mut names, false)?;
         }
-        self.soft -= 1;
         if let Some((o, n)) = lay.extra {
             self.value(0, "pixel_extra", NO_INDEX, &format!("bytes[{n}]"), o, n)?;
         }
@@ -1646,14 +1636,12 @@ impl Emit<'_> {
         if el.tag != PADDING {
             if let Some(inner) = sequence_encoding(el, enc) {
                 let mark = self.ir.mark();
-                self.soft += 1;
                 let walked = (|| -> R<()> {
                     let s = self.ir.struct_(parent, name, nidx, 0, Some((el.at, el.end() - el.at))).map_err(hard)?;
                     self.value(s, "header", NO_INDEX, &format!("{{{}}}", header_fields(el, enc)), el.at, el.value - el.at)?;
                     self.sequence(s, el.value, Some(el.end()), end, inner, depth)?;
                     Ok(())
                 })();
-                self.soft -= 1;
                 match walked {
                     Ok(()) => return Ok(el.end()),
                     Err(Fail::Reject(_)) => {
@@ -1703,15 +1691,12 @@ impl Emit<'_> {
                 self.mark_value(s, "end", NO_INDEX, pos, enc.little)?;
                 return Ok(el.value);
             }
-            // within a sequence that is its bytes should it break a rule, the fixed levels; else the
-            // caller's, which the profile's walk refused the input past
-            let most = if self.soft > 0 { SOFT_DEPTH } else { self.depth };
-            if self.soft > 0 && el.tag == ITEM {
-                soft_past(depth, self.depth)?;
-            }
-            if el.tag != ITEM || depth >= most {
+            if el.tag != ITEM {
                 return reject(format!("expected an item at {pos}"));
             }
+            // past the caller's levels, the budget's refusal, within a sequence that is its bytes
+            // should it break a rule too
+            past_depth(depth, self.depth)?;
             let item = self.ir.struct_(s, "", i, 0, Some((pos, 0))).map_err(hard)?;
             self.mark_value(item, "header", NO_INDEX, pos, enc.little)?;
             // a level of the file: its depth is the caller's limit's (`infra::deep`)

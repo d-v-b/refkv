@@ -133,6 +133,74 @@ fn tiff_probes_parse() {
     }
 }
 
+/// A SubIFD at the budget `tiff.max_depth`'s depth (1 here) whose ExifIFD names the IFD that a
+/// shallower IFD's ExifIFD names too: the input reads, that IFD read once, as it reads with the
+/// budget raised. One that only the SubIFD names refuses the input, naming the budget.
+#[test]
+fn a_pointer_at_the_depth_budget_reads_an_ifd_a_shallower_one_names() {
+    let (e, blobs) = image();
+    let first = 8 + blobs.len() as u32;
+    // IFD 0 (the image, its SubIFD and, when `shared`, its ExifIFD), the SubIFD (a level of one
+    // 16 x 16 tile, and its ExifIFD), the EXIF IFD
+    let level: Entries = vec![
+        (256, 4, 1, 16), (257, 4, 1, 16), (258, 3, 1, 8), (259, 3, 1, 1), (262, 3, 1, 1), (277, 3, 1, 1),
+        (322, 3, 1, 16), (323, 3, 1, 16), (324, 4, 1, 8), (325, 4, 1, 256),
+    ];
+    let file = |shared: bool| {
+        let n0 = e.len() as u32 + 1 + shared as u32;
+        let sub = first + 6 + 12 * n0;
+        let exif = sub + 6 + 12 * (level.len() as u32 + 1);
+        let mut ifd0 = [e.clone(), vec![(330, 4, 1, sub)]].concat();
+        if shared {
+            ifd0.push((34665, 4, 1, exif));
+        }
+        let sub_ifd = [level.clone(), vec![(34665, 4, 1, exif)]].concat();
+        tiff(&[ifd0, sub_ifd, vec![(305, 2, 4, u32::from_le_bytes(*b"ab\0\0"))]], &blobs, &[None, None, None])
+    };
+    let read = |data: &[u8], depth: u64| common::file_read(refkv_core::run::Format::Tiff, data, &[("tiff.max_depth", depth)]);
+    let shared = file(true);
+    let (at, raised) = (read(&shared, 1).unwrap(), read(&shared, 1 << 62).unwrap());
+    assert_eq!((&at.0.entries, &at.1), (&raised.0.entries, &raised.1));
+    let alone = file(false);
+    let e = read(&alone, 1).err().unwrap().to_string();
+    assert!(e.contains("more than 1 levels below the main chain (limit \"tiff.max_depth\")"), "{e}");
+    read(&alone, 2).unwrap();
+}
+
+/// An IFD at the budget `tiff.max_depth`'s depth (1 here) whose pointer names an offset an earlier
+/// batch tried and found no IFD at (an IFD of no entries): the input reads as it reads with the
+/// budget raised, since raising it reads nothing new there.
+#[test]
+fn a_pointer_at_the_depth_budget_to_an_offset_tried_before_reads() {
+    let (e, blobs) = image();
+    let first = 8 + blobs.len() as u32;
+    // the tiles' first bytes, zeros: an IFD of no entries
+    let empty = 8;
+    let exif = first + 6 + 12 * (e.len() as u32 + 2);
+    let ifd0 = [e.clone(), vec![(34665, 4, 1, exif), (34853, 4, 1, empty)]].concat();
+    let data = tiff(&[ifd0, vec![(34665, 4, 1, empty)]], &blobs, &[None, None]);
+    let read = |depth: u64| common::file_read(refkv_core::run::Format::Tiff, &data, &[("tiff.max_depth", depth)]);
+    let (at, raised) = (read(1).unwrap(), read(1 << 62).unwrap());
+    assert_eq!((&at.0.entries, &at.1), (&raised.0.entries, &raised.1));
+}
+
+/// A value of a tag the profile reads is held as its element's value whatever its size: an EXIF
+/// IFD's ImageDescription of 70000 bytes, which the description does not read.
+#[test]
+fn a_long_value_the_profile_reads_is_held() {
+    let (e, mut blobs) = image();
+    let text_at = 8 + blobs.len() as u32;
+    let text: Vec<u8> = (0..70000u32).map(|i| if i == 69999 { 0 } else { b'a' + (i % 26) as u8 }).collect();
+    blobs.extend_from_slice(&text);
+    let first = 8 + blobs.len() as u32;
+    let second = first + 6 + 12 * (e.len() as u32 + 1);
+    let ifd0 = [e.clone(), vec![(34665, 4, 1, second)]].concat();
+    let data = tiff(&[ifd0, vec![(270, 2, 70000, text_at)]], &blobs, &[None, None]);
+    let (ir, _, _) = common::tiff_plan(&data).unwrap();
+    let held = (0..ir.len() as u32).find(|&i| ir.path(i) == "ifds/0/exif/tags/270/value").map(|i| ir.value_bytes(i));
+    assert_eq!(held, Some(Some(text.as_slice())));
+}
+
 #[test]
 fn a_chain_that_loops_is_rejected() {
     let (e, blobs) = image();
@@ -405,28 +473,56 @@ fn tile_tables_without_a_tile_size_are_not_strips() {
     }
 }
 
-/// A short last LZW strip of a level that the parser left out of its reads, its budget spent on
-/// other strips (`lzw_tails`), is rejected with the `tails` message, counting what the parser's
-/// reads would have been, rather than an internal error.
+/// A short last LZW strip padded with more zeros than the budget `tiff.max_padding` allows by
+/// default, and than the codes of one LZW table hold: the input refuses naming the budget, and with
+/// the budget raised it reads, its last chunk the strip's rows and then zeros.
 #[test]
-fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_message() {
-    use refkv_core::formats::tiff::description::{Description, LzwTail, Tail};
+fn an_lzw_strip_padded_past_the_default_budget_refuses_and_raised_reads() {
+    use refkv_core::infra::lzw;
+    // a stream of `n` zero bytes: a Clear code, the chain of zeros, the end code
+    let zeros = |n: u64| lzw::tail(&[], lzw::Cut { bit: 0, width: 9, next: 258, has_prev: false }, n).unwrap().1;
+    let (w, rows) = (4096u32, 2048u32);
+    let (first, last) = (zeros(w as u64 * rows as u64), zeros(w as u64));
+    let mut blobs = first.clone();
+    blobs.extend_from_slice(&last);
+    let tables = 8 + blobs.len() as u32;
+    for v in [8, 8 + first.len() as u32, first.len() as u32, last.len() as u32] {
+        blobs.extend_from_slice(&v.to_le_bytes());
+    }
+    let e = vec![
+        (256, 4, 1, w), (257, 4, 1, rows + 1), (258, 3, 1, 8), (259, 3, 1, 5), (262, 3, 1, 1), (273, 4, 2, tables),
+        (277, 3, 1, 1), (278, 4, 1, rows), (279, 4, 2, tables + 8),
+    ];
+    let data = tiff(&[e], &blobs, &[None]);
+    let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Tiff, &data, set);
+    let e = read(&[]).err().unwrap();
+    assert_eq!(e.limit(), Some("tiff.max_padding"));
+    assert!(e.to_string().contains("pads its last LZW strip with 8384512 zero bytes, more than 4194304"), "{e}");
+    let (_, description) = read(&[("tiff.max_padding", 1 << 23)]).unwrap();
+    assert!(description.contains("\"lzw_tails\":[{"), "{description}");
+}
+
+/// A description without the tail of a level's short last LZW strip, which the parser describes
+/// whenever the strip is within the file, is refused naming the strip rather than with an internal
+/// error.
+#[test]
+fn a_description_without_a_levels_tail_is_refused_naming_the_strip() {
+    use refkv_core::formats::tiff::description::Description;
     let data = std::fs::read(fixture("tiff/strips_uint16_lzw_short.tif")).unwrap();
     let mut description = refkv_core::parse_typed::<Tiff>(&data).unwrap().description;
     let Description::Tiff(file) = &mut description else { panic!("not a TIFF's description") };
-    // the level's tail left out, and another range read to the file's size in its place
-    file.lzw_tails = vec![LzwTail { ifd: 0, strip: 999, offset: 0, read: file.size, tail: Tail::Tail { prefix: 0, tail: Vec::new() } }];
+    file.lzw_tails.clear();
     let e = refkv_core::project::tiff::plan::plan_tiff(&description, &Default::default()).unwrap_err();
-    assert!(e.to_string().starts_with("the short last LZW strips would be read for their tails"), "{e}");
+    assert_eq!(e.to_string(), "the description holds no tail for strip 4 of the IFD at 8");
 }
 
-/// A short last LZW strip's tail is read within 2^22 zero bytes and 2^24 bytes of the strip whatever
-/// `tiff.max_padding` and `tiff.max_tail_read` are (formats/tiff/spec.md §4.5
+/// A short last LZW strip's tail is read within the budgets `tiff.max_padding` and
+/// `tiff.max_tail_read` (formats/tiff/spec.md §4.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): a raised budget reads
 /// the same output and description, and a strip past a lowered one refuses the input with a budget
 /// error naming it.
 #[test]
-fn an_lzw_tail_is_read_within_its_fixed_bounds_and_a_lower_budget_refuses() {
+fn an_lzw_tail_is_read_within_its_budgets_and_a_lower_one_refuses() {
     let data = std::fs::read(common::fixture("tiff/bilevel_lzw_strips_short.tif")).unwrap();
     let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Tiff, &data, set);
     let default = read(&[]).unwrap();

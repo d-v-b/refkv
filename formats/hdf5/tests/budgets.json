@@ -1,25 +1,79 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "hdf5.max_datatype_depth": {
+      "input": "hdf5_compounds.h5",
+      "value": 0,
+      "past": {
+        "make": "nested_compound"
+      }
+    },
+    "hdf5.max_header_blocks": {
+      "input": "hdf5_latest.h5",
+      "value": 1,
+      "past": {
+        "make": "many_header_blocks"
+      }
+    },
     "hdf5.max_objects": {
       "input": "hdf5_fill_out_of_range.h5",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "its default is 131072 objects: an input past it has more objects than that, each of which the walk reads and holds, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
+      }
     },
     "hdf5.max_rounds": {
       "input": "hdf5_fill_out_of_range.h5",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "many_rounds"
+      }
+    },
+    "hdf5.max_skipped_bytes": {
+      "input": "hdf5_masks.h5",
+      "value": 15,
+      "past": {
+        "exempt": "default is 2^26 bytes; an input past it stores more than 64 MiB of chunks whose deflate was skipped, too large to build in a test"
+      }
     },
     "hdf5.max_storage_bytes": {
       "input": "hdf5_strings.h5",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "its default is 2^26 bytes: an input past it has more than 64 MiB of elements the reader reads to describe them, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
+      }
     },
     "hdf5.max_strings": {
       "input": "hdf5_strings.h5",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "its default is 2^20 strings: an input past it has a dataset of more than a million strings, each of which the reader decodes, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
+      }
     },
     "hdf5.walk_depth": {
       "input": "hdf5_links_latest.h5",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "hdf5_reject_too_deep.h5"
+      }
+    }
+  },
+  "layouts": {
+    "hdf5.layout_depth": {
+      "make": "soft_link_chain",
+      "value": 1,
+      "layout": "refkv.experimental-virtualizarr",
+      "past": {
+        "make": "long_soft_link_chain"
+      }
+    },
+    "hdf5.layout_work": {
+      "input": "hdf5_links_latest.h5",
+      "value": 0,
+      "layout": "refkv.experimental-virtualizarr",
+      "past": {
+        "make": "linked_copies"
+      }
     }
   },
   "resource": [
@@ -27,5 +81,55 @@
   ],
   "ir": [
     "hdf5_compounds.h5"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/file.rs",
+      "text": "const READ_STRINGS",
+      "bound": "hdf5.max_strings",
+      "was": "a dataset of strings past 2^20 strings recorded unread, whatever hdf5.max_strings"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/file.rs",
+      "text": "const READ_STORAGE",
+      "bound": "hdf5.max_storage_bytes",
+      "was": "a dataset of strings or references past 2^26 bytes recorded unread, whatever hdf5.max_storage_bytes"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/masks.rs",
+      "text": "const SKIPPED_READ",
+      "bound": "hdf5.max_skipped_bytes",
+      "was": "a dataset's deflate-skipped chunks past 2^26 bytes: Adler-32s unread, the dataset not presented"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/project.rs",
+      "text": "at_defaults",
+      "bound": "records",
+      "was": "a linked file not presented within the default limits: the link not followed"
+    },
+    {
+      "file": "python/src/refkv/formats/hdf5/virtualizarr.py",
+      "text": "raise Rejected(f\"an HDF5 file whose presentation",
+      "bound": "hdf5.layout_work",
+      "was": "the VirtualiZarr layout past its budget refused as the layout's choice, and refkv's own output written"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/mod.rs",
+      "text": "pub const MAX_BTREE2_DEPTH",
+      "bound": "hdf5.max_btree2_depth",
+      "was": "a version 2 B-tree deeper than 16 levels read leniently, its records past the depth left as gaps"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/mod.rs",
+      "text": "pub const MAX_BLOCKS",
+      "bound": "hdf5.max_header_blocks",
+      "was": "an object header of more than 1000 blocks read leniently, the blocks past it left as gaps"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/types.rs",
+      "text": "const MAX_DEPTH: usize = 16;",
+      "bound": "hdf5.max_datatype_depth",
+      "was": "a datatype nested deeper than 16 levels recorded unread, and its stored type dropped"
+    }
   ]
 }

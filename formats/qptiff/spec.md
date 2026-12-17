@@ -193,8 +193,7 @@ a level in strips has the rows per strip `R`, the chunks of `R` rows and the pad
 short last strip of [the TIFF convention §4.5](../tiff/spec.md#45-strips) (its limits on the
 padding and on the bytes an LZW tail reads included, which refuse the input whatever the
 level; here they are the budgets `qptiff.max_padding` and `qptiff.max_tail_read` of
-[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits), and an LZW tail is read within the
-same fixed bounds whatever they are), with one difference: a level whose short last strip cannot be padded (a
+[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), with one difference: a level whose short last strip cannot be padded (a
 compression other than uncompressed and LZW) is not a level, and its images stay in the
 source metadata. If level 0 would be left out, the input is rejected. (The scanners write 512 × 512 tiles for images larger than
 about 2K × 2K, and strips of 16 rows for smaller ones, so the smallest levels of a pyramid,
@@ -395,8 +394,9 @@ the IFD at `O` of a QPTIFF is read as the first IFD of the main chain, with ever
 [tiff.md §7.1](../tiff/spec.md#71-reading).
 
 **Reading.** The IFDs, limits and checks of [tiff.md §7.1](../tiff/spec.md#71-reading)
-apply (the main chain, its SubIFDs to depth 4, at most 100000 IFDs, the budget `qptiff.max_ifds`
-of [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); the
+apply (the main chain, its SubIFDs to depth 4, the budget `qptiff.max_depth`, at most 100000 IFDs,
+the budget `qptiff.max_ifds`, and the IFDs pointer tags lead to within the budgets `qptiff.max_depth`
+and `qptiff.max_tries`, of [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); the
 field type, count and place of every tag of the table in every IFD read,
 XPosition and YPosition being RATIONAL tags). These values are read
 ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**):

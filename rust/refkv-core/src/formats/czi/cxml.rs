@@ -98,11 +98,8 @@ struct Open {
     kids: HashMap<String, u64>,
 }
 
-pub fn values(data: &[u8], max_xml: usize) -> Values {
+pub fn values(data: &[u8]) -> Values {
     let mut out = Values::default();
-    if data.len() > max_xml {
-        return out;
-    }
     let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
     let Ok(x) = std::str::from_utf8(data) else { return out };
     let mut stack: Vec<Open> = Vec::new();

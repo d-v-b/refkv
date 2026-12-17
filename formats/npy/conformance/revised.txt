@@ -1,0 +1,5 @@
+# An archive whose deflated member's NPY header ends past byte 2^20 of its stream, past the budget
+# npy.max_inflated_header (formats/npy/spec.md §8.3
+# <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>), which the profile
+# refuses since the freeze and the frozen reference reads, the member not presented.
+npz_reject_long_header.npz

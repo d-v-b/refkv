@@ -125,8 +125,8 @@ fn documents_are_read_as_json_by_the_store_rules() {
     let mut files = walk(&fixtures().join("zarr2_hierarchy"));
     files.insert(".zattrs".into(), format!("{{\"a\":{}{}}}", "[".repeat(255), "]".repeat(255)).into_bytes());
     output(&files).unwrap();
-    // a document of more than 4096 members is one value, `json`, and rebuilds as any other
-    for (n, values) in [(4096usize, 4096usize), (4097, 1)] {
+    // a document of many members is a value per member, and rebuilds as any other
+    for (n, values) in [(4096usize, 4096usize), (4097, 4097)] {
         let mut files = walk(&fixtures().join("zarr2_hierarchy"));
         let doc = format!("{{{}}}", (0..n).map(|i| format!("\"k{i}\":{i}")).collect::<Vec<_>>().join(","));
         files.insert(".zattrs".into(), doc.into_bytes());
@@ -136,10 +136,6 @@ fn documents_are_read_as_json_by_the_store_rules() {
         let o = (0..ir.len() as u32).find(|&i| ir.kind[i as usize] == refkv_core::ir::OBJECT && ir.key(i) == ".zattrs").unwrap();
         let kids: Vec<u32> = ir.children(o).iter().copied().filter(|&c| ir.kind[c as usize] == refkv_core::ir::VALUE).collect();
         assert_eq!(kids.len(), values, "{n}");
-        if values == 1 {
-            let c = kids[0] as usize;
-            assert_eq!((ir.names.get(ir.name[c]), ir.start[c], ir.len[c]), ("json", 0, files[".zattrs"].len() as u64));
-        }
         assert!(assert_store_rebuilt(&ir, &files).iter().any(|k| k == ".zattrs"), "{n}");
     }
     let deep = format!("{}{}", "[".repeat(257), "]".repeat(257));
@@ -148,9 +144,8 @@ fn documents_are_read_as_json_by_the_store_rules() {
 
 /// A store's documents are read within the caller's limits `json_bytes` and `json_depth`: the
 /// root's or a group's past one refuses the store naming it, and raised, the store reads as at the
-/// defaults. An array's below the root leaves the array out past the defaults whatever the limits,
-/// the same output raised as at the defaults, and within them but past a lower limit refuses the
-/// store naming it.
+/// defaults. An array's below the root too: past the default refuses the store naming the limit,
+/// and raised, the array is presented.
 #[test]
 fn documents_are_read_within_the_callers_limits() {
     let read = |files: &BTreeMap<String, Vec<u8>>, set: &[(&str, u64)]| -> refkv_core::error::Res<Out> {
@@ -166,14 +161,13 @@ fn documents_are_read_within_the_callers_limits() {
     let reason = |out: &Out| String::from_utf8(out.entries.iter().find(|e| e.0 == "zarr.json").unwrap().1.clone()).unwrap();
     let raised = read(&files, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
     assert_eq!((&raised.entries, &raised.refs), (&at_defaults.entries, &at_defaults.refs));
-    // an array's document past the defaults: left out at every limit
+    // an array's document past the defaults: refused naming the limit, and raised, presented
     let mut deeper = files.clone();
     deeper.insert("a/c/.zattrs".into(), format!(r#"{{"a": {}1{}}}"#, "[".repeat(300), "]".repeat(300)).into_bytes());
-    let left_out = read(&deeper, &[]).unwrap();
-    assert_eq!(left_out.summary["notPresented"], 1);
-    assert!(reason(&left_out).contains(r#""a/c/.zattrs: JSON nests more than 256 deep""#), "{}", reason(&left_out));
-    let raised = read(&deeper, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
-    assert_eq!((&raised.entries, &raised.refs), (&left_out.entries, &left_out.refs));
+    assert_eq!(read(&deeper, &[]).err(), Some(Error::over("json_depth", "a/c/.zattrs: JSON nests more than 256 deep")));
+    let raised = read(&deeper, &[("json_depth", 512)]).unwrap();
+    assert_eq!(raised.summary["notPresented"], at_defaults.summary["notPresented"]);
+    assert!(!reason(&raised).contains("a/c/.zattrs"), "{}", reason(&raised));
     let cases: [(&BTreeMap<String, Vec<u8>>, &[(&str, u64)], &str, &str); 3] = [
         (&files, &[("json_bytes", 21)], "json_bytes", ".zgroup: JSON document of 22 bytes exceeds 21"),
         (&files, &[("json_depth", 1)], "json_depth", "a/b/zero_d/.zarray: JSON nests more than 1 deep"),
@@ -240,11 +234,8 @@ fn members_named_gaps_or_json_keep_the_ir_valid_and_rebuild() {
         let o = (0..ir.len() as u32).find(|&i| ir.kind[i as usize] == refkv_core::ir::OBJECT && ir.key(i) == ".zattrs").unwrap();
         let names: Vec<(String, u64)> = ir.children(o).iter().filter(|&&c| ir.kind[c as usize] == refkv_core::ir::VALUE)
             .map(|&c| (ir.names.get(ir.name[c as usize]).to_string(), ir.nidx[c as usize])).collect();
-        let want: Vec<(String, u64)> = if n > 4096 {
-            vec![("json".into(), refkv_core::ir::NO_INDEX)]
-        } else {
-            vec![("gaps~".into(), 0), ("json~".into(), 0), ("gaps%2F~".into(), 0)]
-        };
+        let want: Vec<(String, u64)> = [("gaps~".into(), 0), ("json~".into(), 0), ("gaps%2F~".into(), 0)].into_iter()
+            .chain((3..n).map(|i| (format!("k{i}"), refkv_core::ir::NO_INDEX))).collect();
         assert_eq!(names, want, "{n}");
         assert!(assert_store_rebuilt(&ir, &files).iter().any(|k| k == ".zattrs"), "{n}");
     }
@@ -276,3 +267,33 @@ fn a_node_at_refkv_source_rejects_the_output_alone() {
 
 // one test per case of formats/zarr2/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_zarr2.rs"));
+
+/// A filter that refkv's codecs do not name keeps its configuration as deep as it nests within the
+/// caller's `json_depth`: in the stored arrays' description, the manifest and the output, on a
+/// thread whose stack is small.
+#[test]
+fn a_filters_configuration_is_kept_as_deep_as_it_nests() {
+    common::on_small_stack(|| {
+        for n in [140, 20_000] {
+            let deep = format!("{}1{}", "[".repeat(n), "]".repeat(n));
+            let array = format!(r#"{{"zarr_format": 2, "shape": [2], "chunks": [2], "dtype": "<u1", "compressor": null, "fill_value": 0, "order": "C", "filters": [{{"id": "refkv_test_filter", "deep": {deep}}}]}}"#);
+            let files: BTreeMap<String, Vec<u8>> = [(".zgroup".to_string(), br#"{"zarr_format": 2}"#.to_vec()), ("x/.zarray".to_string(), array.into_bytes()),
+                                                    ("x/0".to_string(), vec![0, 0])].into_iter().collect();
+            let limits = Limits::new([("json_depth", 1u64 << 62)]).unwrap();
+            let mut r = StoreRun::with_limits(StoreFormat::Zarr2, listing(&files), 4, Chunking::default(), &limits).unwrap();
+            drive(&mut r, &files.values().collect::<Vec<_>>()).unwrap();
+            let p = r.finish().unwrap();
+            let doc = p.ir.stored.document(&p.ir);
+            let text = refkv_core::infra::deep::to_text(&doc);
+            refkv_core::infra::deep::drop_json(doc);
+            assert!(text.contains(&format!(r#""parameters":{{"value":{{"deep":{deep}}}}}"#)), "{n}");
+            let manifest = refkv_core::manifest::manifest(&p.ir).unwrap();
+            assert!(manifest.texts.values.iter().any(|t| t.contains(&format!(r#""deep":{deep}"#))), "{n}");
+            drop(manifest);
+            let copy = p.ir.stored.chains.clone();
+            assert_eq!(copy, p.ir.stored.chains);
+            drop(copy);
+            p.output("https://data.test/s/", false).unwrap();
+        }
+    });
+}

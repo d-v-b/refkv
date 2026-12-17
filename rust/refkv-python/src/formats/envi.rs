@@ -1,7 +1,6 @@
 //! The ENVI profile's class (`Envi`).
 
 use crate::formats::View;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use std::sync::Arc;
 
@@ -17,10 +16,11 @@ pub struct PyEnvi {
 impl PyEnvi {
     /// The ENVI convention's image (`project::envi::image`): the root's source metadata (JSON),
     /// the array's document (JSON, with no attributes), its chunks, each `(coords, offset, length)`
-    /// of the data file, and the header and data files' keys.
+    /// of the data file, and the header and data files' keys. BudgetExceeded past a limit the caller
+    /// raises, ValueError for any other refusal (`crate::valued`).
     #[allow(clippy::type_complexity)]
     fn image(&self) -> PyResult<(String, String, Vec<(Vec<u64>, u64, u64)>, String, String)> {
-        let img = self.description.get().and_then(refkv_core::project::envi::image).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let img = self.description.get().and_then(refkv_core::project::envi::image).map_err(crate::valued)?;
         let chunks = img.chunks.iter().map(|(coords, (offset, length))| (coords.to_vec(), *offset, *length)).collect();
         Ok((refkv_core::infra::json::to_text(&img.own), refkv_core::infra::json::to_text(&img.array), chunks, img.header_key, img.data_key))
     }

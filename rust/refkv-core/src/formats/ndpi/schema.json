@@ -7,15 +7,22 @@
     "max_ifds": 100000,
     "max_depth": 4,
     "max_tries": 10000,
-    "max_decode": 65536,
-    "eager_decode": 16777216,
     "max_side": 65535,
     "max_payload": 65519,
-    "max_stream_read": 65536
+    "max_stream_read": 65536,
+    "max_frame_read": 1048576
   },
   "budgets": {
     "max_ifds": "the IFDs the parser reads and holds",
-    "max_stream_read": "the bytes of a JPEG XR level's first stream read for its header"
+    "max_depth": "the levels below the main chain of the IFDs the parser reads: SubIFDs, and the IFDs pointer tags lead to",
+    "max_tries": "the offsets the parser tries for the IFDs pointer tags lead to",
+    "max_stream_read": "the bytes of a JPEG XR level's first stream read for its header",
+    "max_frame_read": "the bytes of a JPEG strip without McuStarts read for its frame header"
+  },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_side": {"kind": "spec", "why": "a JPEG frame's 16-bit sides: 65535 pixels"},
+    "max_payload": {"kind": "output", "why": "a reference's payload, at most 65519 bytes (spec/refkv.md): a chunk whose reference would hold more has no form"}
   },
   "tables": {
     "kinds": {
@@ -176,7 +183,6 @@
       "about": "a JPEG XR level's first stream's header (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>, §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)",
       "given": {
         "stream": "the level has a first stream: its strip, or a tile of a byte count above 0",
-        "past": "the stream's header continues past the 65536 bytes of the stream read for it",
         "header": "the stream has a JPEG XR container header with a pixel format and a size",
         "format": "the pixel format's GUID, in hex as stored",
         "supported": "the pixel format is one the profile reads",
@@ -188,7 +194,6 @@
       },
       "constraints": [
         {"require": "stream", "message": "an NDPI JPEG XR level has no stream"},
-        {"require": "!past", "message": "an NDPI level's JPEG XR stream's container header continues past the 65536 bytes read for it"},
         {"require": "header", "message": "an NDPI level's JPEG XR stream has no container header with a pixel format and size"},
         {"require": "supported", "message": "an NDPI level's JPEG XR pixel format {format} is not supported"},
         {"require": "same", "message": "NDPI levels' JPEG XR pixel formats differ"},

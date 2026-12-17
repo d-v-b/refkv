@@ -1,13 +1,41 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "mp4.jpeg_head": {
+      "input": "mov_mjpeg_late_header.mov",
+      "value": 4096,
+      "past": {
+        "make": "mjpeg_frame_header_past_2_20_bytes"
+      }
+    },
+    "mp4.max_group": {
+      "input": "mov_h264_aac.mov",
+      "value": 1,
+      "past": {
+        "make": "h264_group_of_1025_samples"
+      }
+    },
     "mp4.max_moov": {
       "input": "mp4_hevc_gray12.mp4",
-      "value": 1024
+      "value": 1024,
+      "past": {
+        "exempt": "default is 2^26 bytes of moov box; an input past it is too large to build"
+      }
     },
     "mp4.max_samples": {
       "input": "mp4_hevc_gray12.mp4",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "default is 2^24 samples of a track, each of which the parser holds; an input past it is too large to read in a test"
+      }
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/mp4/mod.rs",
+      "text": "const JPEG_HEAD",
+      "bound": "mp4.jpeg_head",
+      "was": "an MJPEG track whose JPEG header is not within 2^20 bytes of a sample dropped"
+    }
+  ]
 }

@@ -1,6 +1,6 @@
 //! How a store format holds a document in its IR (src/infra/json.rs `hold`, which the N5 and Zarr v2
-//! formats share): a value per top-level member, named apart from the gaps and from the name of a
-//! document held whole; a document of more than `MAX_MEMBERS` members is one value `json`.
+//! formats share): a value per top-level member, however many it has, named apart from the gaps and
+//! from `json`, the name a document of many members once had held whole.
 
 mod common;
 
@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use refkv_core::ir::{Ir, VALUE, GAP};
 use refkv_core::run::store::StoreFormat;
 use refkv_core::error::Error;
-use refkv_core::infra::json::{hold, keyed, parse, parse_omissible, Within, MAX_DEPTH, MAX_DOCUMENT, MAX_MEMBERS};
+use refkv_core::infra::json::{hold, keyed, parse, Within, MAX_DEPTH, MAX_DOCUMENT};
 use refkv_core::limits::Limits;
 
 /// The children of the one object of a store IR holding `doc`: (name, name index, kind).
@@ -29,8 +29,10 @@ fn documents_are_held_a_value_per_member_named_apart() {
     assert_eq!(values, [("gaps~".into(), 0), ("json~".into(), 0), ("a".into(), none), ("a~".into(), 1)]);
     assert!(kids.iter().any(|k| k.2 == GAP && k.0 == "gaps/"));
     assert!(held("{}").iter().all(|k| k.2 == GAP));
-    let many = format!("{{{}}}", (0..=MAX_MEMBERS).map(|i| format!("\"k{i}\":{i}")).collect::<Vec<_>>().join(","));
-    assert_eq!(held(&many), [("json".to_string(), none, VALUE)]);
+    // a document of many members holds each one
+    let many = format!("{{{}}}", (0..5000).map(|i| format!("\"k{i}\":{i}")).collect::<Vec<_>>().join(","));
+    let values: Vec<String> = held(&many).into_iter().filter(|k| k.2 == VALUE).map(|k| k.0).collect();
+    assert_eq!(values, (0..5000).map(|i| format!("k{i}")).collect::<Vec<_>>());
 }
 
 /// A store's document is read within the caller's limits of its bytes and its depth (`json_bytes`,
@@ -61,30 +63,6 @@ fn a_document_is_read_within_the_callers_limits() {
     ];
     for (doc, within, want) in cases {
         assert_eq!(parse(doc.as_bytes(), &within).map(|_| ()), want, "{within:?}");
-    }
-}
-
-/// A store's document that the store leaves out where it cannot be read is read within the
-/// defaults whatever the caller's limits, past which it is rejected naming none (and so left out),
-/// and within the caller's lower limits, past which it is refused naming the limit; read again, it
-/// is read within the bounds as given.
-#[test]
-fn a_document_left_out_where_it_cannot_be_read_is_read_within_the_defaults() {
-    let limits = |set: &[(&str, u64)]| Within::of(&Limits::new(set.iter().copied()).unwrap());
-    let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
-    let past = Err(Error::rejected(format!("JSON nests more than {MAX_DEPTH} deep")));
-    let cases: [(&str, Within, Result<(), Error>); 7] = [
-        ("[[1]]", limits(&[]), Ok(())),
-        ("[[1]]", limits(&[("json_depth", 1 << 62), ("json_bytes", 1 << 62)]), Ok(())),
-        // read again (`Within::or_defaults`), within the bounds as given
-        (&deep, limits(&[("json_depth", 1 << 62)]).or_defaults(), Ok(())),
-        ("[[1]]", limits(&[("json_depth", 1)]), Err(Error::over("json_depth", "JSON nests more than 1 deep"))),
-        ("[[1]]", limits(&[("json_bytes", 4)]), Err(Error::over("json_bytes", "JSON document of 5 bytes exceeds 4"))),
-        (&deep, limits(&[]), past.clone()),
-        (&deep, limits(&[("json_depth", 1 << 62)]), past),
-    ];
-    for (doc, within, want) in cases {
-        assert_eq!(parse_omissible(doc.as_bytes(), &within).map(|_| ()), want, "{within:?}");
     }
 }
 

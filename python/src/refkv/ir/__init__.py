@@ -56,6 +56,10 @@ class Ir:
         return getattr(self._core, name)
 
     # the per-element reads, typed (refkv/_core.pyi says what each gives); a ValueError for no element `i`
+    def limit(self, name: str) -> int:
+        """A profile's budget `name` as the parse kept it (`refkv._core.Ir.limit`)."""
+        return self._core.limit(name)
+
     def kind(self, i: int) -> int:
         """The element's kind, a `Kind`."""
         return self._core.kind(i)

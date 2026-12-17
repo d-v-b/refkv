@@ -19,6 +19,7 @@ from zarr.codecs import BytesCodec, GzipCodec, ShardingCodec, TransposeCodec, Zs
 import refkv.zarr
 import refkv.zarrify
 from refkv.build import Written, read, seal, stored_array
+from refkv.errors import BudgetExceeded
 from refkv.ir.stored import Each
 from refkv.ir.stored import Value as ParamValue
 from refkv.layouts import dump
@@ -164,3 +165,19 @@ def test_zarrify_reads_no_shard_index(tmp_path, zipped):
     else:
         # the root's zarr.json alone, where `read` also reads the two shards' indexes
         assert info["reads"]["objects"] == 1
+
+
+@pytest.mark.parametrize("zipped", [False, True], ids=["listed", "zipped"])
+def test_shard_indexes_past_their_budget_refuse_and_raised_read(tmp_path, zipped):
+    """formats/zarr3/stored-arrays.md: the two shards' indexes, 2 x (4 x 16 + 4) bytes, pass a
+    `zarr3.max_shard_indexes` of 135, refusing the store, naming it; at 136 the units are the inner
+    chunks, as at the defaults. `zarrify`, which reads no index, is not refused."""
+    path = tmp_path / ("s.zip" if zipped else "s")
+    write(path, zipped, **CASES["regular"])
+    with pytest.raises(BudgetExceeded) as e, read(path, limits={"zarr3.max_shard_indexes": 135}):
+        pass
+    assert e.value.limit == "zarr3.max_shard_indexes"
+    assert "135" in str(e.value)
+    with read(path, limits={"zarr3.max_shard_indexes": 136}) as parsed:
+        assert len(parsed.ir.units(0)) == 8
+    refkv.zarrify.zarrify(str(path), limits={"zarr3.max_shard_indexes": 1})

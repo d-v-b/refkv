@@ -136,7 +136,7 @@ fn string_or_number(cards: &[Card], keyword: &str) -> J {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#31-the-array>): their stored
 /// type's, as the convention presents it.
 fn data_type(bitpix: i64) -> String {
-    let zarr = image_type(bitpix).and_then(|t| data_type::of(&t).ok()).map(|d| d.zarr);
+    let zarr = image_type(bitpix).and_then(|t| data_type::of(&t).ok()).map(data_type::Dtype::take_zarr);
     zarr.as_ref().and_then(J::as_str).unwrap_or("uint8").to_string()
 }
 
@@ -170,7 +170,7 @@ fn leaves(t: &StoredType) -> u64 {
 /// field, of more a nested struct of the fields `0`, `1`, ..., since a field of Zarr's `struct` has
 /// no shape. None for a type a column does not have.
 fn field(t: &StoredType) -> Option<(J, J)> {
-    let zarr = || data_type::of(t).ok().map(|d| d.zarr);
+    let zarr = || data_type::of(t).ok().map(data_type::Dtype::take_zarr);
     match t {
         StoredType::Int { .. } => Some((zarr()?, json!(0))),
         StoredType::Float { .. } => Some((zarr()?, json!(0.0))),

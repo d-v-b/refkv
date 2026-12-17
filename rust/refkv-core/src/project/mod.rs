@@ -94,14 +94,30 @@ pub fn ome_image(origin: Origin, ir: &Ir, description: &dyn AnyDescription, copi
     let mut nodes = Vec::new();
     for (key, bytes) in &out.entries {
         let Some(path) = key.strip_suffix("zarr.json").map(|p| p.trim_end_matches('/')) else { continue };
-        let doc: J = serde_json::from_slice(bytes).map_err(crate::error::Error::internal)?;
-        let mut attributes = doc["attributes"].as_object().cloned().unwrap_or_default();
-        let own = attributes.remove(crate::out::CONVENTION_KEY).and_then(|v| v.get(origin.name()).cloned()).unwrap_or(J::Null);
-        attributes.remove("zarr_conventions");
-        let mut node = serde_json::json!({"path": path, "attributes": attributes, "own": own});
+        // as deep as the document nests (`deep::from_slice`), its members moved, not copied, and what
+        // is left taken apart a level at a time
+        use crate::infra::deep::{drop_json, from_slice, object};
+        let mut doc: J = from_slice(bytes, &crate::infra::json::Within::OWN).map_err(|e| crate::error::Error::internal(e.to_string()))?;
+        let mut attributes = match doc.get_mut("attributes").map(J::take) {
+            Some(J::Object(m)) => m,
+            other => {
+                other.map(drop_json);
+                serde_json::Map::new()
+            }
+        };
+        let mut own = J::Null;
+        if let Some(mut property) = attributes.remove(crate::out::CONVENTION_KEY) {
+            own = property.get_mut(origin.name()).map(J::take).unwrap_or(J::Null);
+            drop_json(property);
+        }
+        if let Some(c) = attributes.remove("zarr_conventions") {
+            drop_json(c);
+        }
+        let mut node = object([("path", serde_json::json!(path)), ("attributes", J::Object(attributes)), ("own", own)]);
         if doc["node_type"] == "array" {
             node["array"] = serde_json::json!({});
         }
+        drop_json(doc);
         nodes.push(node);
     }
     // the root first, then the levels in order

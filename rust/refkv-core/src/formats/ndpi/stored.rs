@@ -31,17 +31,22 @@ fn read_stream(t: &Tiff, k: usize) -> Option<ReadStream> {
 }
 
 /// What the headers the layout read say of each image's stream, by IFD: taken while the parser
-/// holds those bytes.
-pub(super) fn keep(t: &Tiff) -> Kept {
-    let read = |k: usize| {
+/// holds those bytes. A JPEG XR stream's header past the budget `max_stream_read` refuses the
+/// input, as a level's does (`describe::stream`).
+pub(super) fn keep(t: &Tiff) -> crate::error::Res<Kept> {
+    let mut streams = HashMap::new();
+    for k in 0..t.ifds().len() {
         let f = &t.ifds()[k];
-        match t.first(f, 259) {
-            Some(super::JPEGXR) => jpegxr_pixels(t, k, f).map(|(samples, bits)| ReadStream::JpegXr { samples, bits }),
+        let read = match t.first(f, 259) {
+            Some(super::JPEGXR) => jpegxr_pixels(t, k, f)?.map(|(samples, bits)| ReadStream::JpegXr { samples, bits }),
             Some(7) => strip_header(t, k, f),
             _ => None,
+        };
+        if let Some(read) = read {
+            streams.insert(k, read);
         }
-    };
-    Box::new(Streams((0..t.ifds().len()).filter_map(|k| Some((k, read(k)?))).collect()))
+    }
+    Ok(Box::new(Streams(streams)))
 }
 
 /// IFD `k`'s McuStarts with its McuStartsHighBytes, where the parser holds them and they fit
@@ -68,19 +73,33 @@ fn strip_header(t: &Tiff, k: usize, f: &Ifd) -> Option<ReadStream> {
 /// The samples of a JPEG XR image and their bits, as the pixel format of its first stream gives
 /// them (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>):
 /// its first tile that holds bytes, or its strip. None where the parser did not read that
-/// stream's header, its pixel format is not one the profile reads, or its size is not the unit's.
-fn jpegxr_pixels(t: &Tiff, k: usize, f: &Ifd) -> Option<(u64, u64)> {
+/// stream's header, its pixel format is not one the profile reads, or its size is not the unit's;
+/// a header that continues past the budget `max_stream_read` refuses the input, naming it.
+fn jpegxr_pixels(t: &Tiff, k: usize, f: &Ifd) -> crate::error::Res<Option<(u64, u64)>> {
+    let Some(at) = stream_of(t, k, f) else { return Ok(None) };
+    let (at, length, unit) = at;
+    let most = t.rules().limit_u64("max_stream_read");
+    let header = match stream_within(t, at, length, most) {
+        Err(_) => None,
+        Ok((_, true)) => return Err(super::describe::past_stream_read(t, most)),
+        Ok((header, false)) => header,
+    };
+    let Some((guid, width, height)) = header else { return Ok(None) };
+    let pixels = super::pixel_format(&guid).filter(|_| (width, height) == unit);
+    Ok(pixels.map(|(bits, samples)| (samples, bits)))
+}
+
+/// A JPEG XR image's first stream that holds bytes, its tile or its strip, and the size of its
+/// unit, where its fields give them.
+fn stream_of(t: &Tiff, k: usize, f: &Ifd) -> Option<(u64, u64, (u64, u64))> {
     let (w, h) = (t.first(f, 256)?, t.first(f, 257)?);
-    let (at, length, unit) = if f.has(322) && f.has(323) {
+    if f.has(322) && f.has(323) {
         let tiles = t.high_tiles(k)?;
         let (&o, &c) = tiles.offsets.iter().zip(&tiles.counts).find(|x| *x.1 > 0)?;
-        (o, c, (t.first(f, 322)?, t.first(f, 323)?))
+        Some((o, c, (t.first(f, 322)?, t.first(f, 323)?)))
     } else {
-        (t.first(f, 273)?, t.first(f, 279)?, (w, t.first(f, 278).unwrap_or(u32::MAX as u64).min(h)))
-    };
-    let (guid, width, height) = stream_within(t, at, length, super::MAX_STREAM_READ).ok()?.0?;
-    let (bits, samples) = super::pixel_format(&guid)?;
-    ((width, height) == unit).then_some((samples, bits))
+        Some((t.first(f, 273)?, t.first(f, 279)?, (w, t.first(f, 278).unwrap_or(u32::MAX as u64).min(h))))
+    }
 }
 
 /// The samples of IFD `k`'s JPEG XR image and their bits, as its first stream's pixel format gives

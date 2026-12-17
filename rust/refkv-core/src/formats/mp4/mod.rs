@@ -37,9 +37,8 @@ const HEAD: u64 = 1 << 16;
 /// read (formats/mp4/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>).
 const FRAGMENT_READ: u64 = 1 << 12;
 /// The bytes of a Motion JPEG track's first sample read first, which hold most frame headers, and
-/// the most read for one: 16 markers of 64 KiB of application data.
+/// read again for each marker past them, within the budget `mp4.jpeg_head`.
 const JPEG_READ: u64 = 1 << 12;
-const JPEG_HEAD: u64 = 1 << 20;
 /// The boxes whose payload is boxes.
 const CONTAINERS: [&[u8; 4]; 9] = [b"moov", b"trak", b"mdia", b"minf", b"stbl", b"edts", b"dinf", b"tref", b"mvex"];
 /// The names of a box struct's own values, which a child box's name must not take.
@@ -593,13 +592,18 @@ impl Mp4 {
             }
             let (offsets, sizes) = self.layout(t)?;
             let (o, n) = (offsets.first().copied().unwrap_or(0), sizes.first().copied().unwrap_or(0));
-            let bound = n.min(JPEG_HEAD).min(self.size.saturating_sub(o));
-            let mut have = bound.min(JPEG_READ);
+            let bound = n.min(self.size.saturating_sub(o));
+            let head = self.rules.limit_u64("jpeg_head");
+            let mut have = bound.min(JPEG_READ).min(head);
             let frame = loop {
                 let Some(data) = self.fed.get(o, have) else { return Ok(Some((o, have))) };
                 match jpeg_frame_header(&Head { have: data, bound }) {
                     Ok(frame) => break frame,
-                    Err(need) => have = (need + JPEG_READ).min(bound),
+                    Err(need) if need > head => {
+                        let id = self.tracks[k].id;
+                        return Err(Error::over("mp4.jpeg_head", format!("track {id}'s first sample has no JPEG frame header in its first {head} bytes")));
+                    }
+                    Err(need) => have = (need + JPEG_READ).min(bound).min(head),
                 }
             };
             self.tracks[k].jpeg = Some(frame);
@@ -1277,14 +1281,6 @@ pub fn gops(pts: &[i64], sync: &[u64], rules: &Bound) -> crate::error::Res<()> {
     if sorted.windows(2).any(|w| w[0] == w[1]) {
         return Err(Error::rejected("two samples share a presentation time"));
     }
-    let limit = rules.limit("max_group") as u64;
-    let mut prev = 0u64;
-    for &s in sync.iter().skip(1).chain(std::iter::once(&(n as u64))) {
-        if s > prev.saturating_add(limit) {
-            return Err(Error::rejected(format!("a group of pictures of {} samples, more than {limit}", s - prev)));
-        }
-        prev = s;
-    }
     // the most presentation time before each decode index, and the least from it on
     let mut before = vec![i64::MIN; n + 1];
     for d in 0..n {
@@ -1307,6 +1303,15 @@ pub fn gops(pts: &[i64], sync: &[u64], rules: &Bound) -> crate::error::Res<()> {
                 return Err(Error::rejected(format!("sample {early}, after the sync sample {s} in decode order, is presented before the sync sample {p}")));
             }
         }
+    }
+    // last, so that the budget refuses only a track the other checks pass
+    let limit = rules.limit_u64("max_group");
+    let mut prev = 0u64;
+    for &s in sync.iter().skip(1).chain(std::iter::once(&(n as u64))) {
+        if s > prev.saturating_add(limit) {
+            return Err(Error::over("mp4.max_group", format!("a group of pictures of {} samples, more than {limit}", s - prev)));
+        }
+        prev = s;
     }
     Ok(())
 }
@@ -1654,15 +1659,29 @@ mod tests {
         assert_eq!(gops(&[0, 3, 1, 2, 6, 4, 5, 9, 7, 8], &[0, 4]), Ok(()));
         // every sample a sync sample, and one group up to the limit
         assert_eq!(gops(&[0, 1, 2], &[0, 1, 2]), Ok(()));
-        let limit = rules::defaults("mp4").limit("max_group") as i64;
+        let limit = rules::defaults("mp4").limit_u64("max_group") as i64;
         assert_eq!(gops(&(0..limit).collect::<Vec<_>>(), &[0]), Ok(()));
     }
 
     #[test]
     fn a_group_longer_than_the_limit_fails() {
-        let limit = rules::defaults("mp4").limit("max_group") as i64;
+        let limit = rules::defaults("mp4").limit_u64("max_group") as i64;
         let long: Vec<i64> = (0..limit + 2).collect();
-        assert!(gops(&long, &[0]).unwrap_err().to_string().starts_with("a group of pictures of"));
+        let e = gops(&long, &[0]).unwrap_err();
+        assert_eq!((e.limit(), e.to_string()), (Some("mp4.max_group"),
+            format!("budget: a group of pictures of {} samples, more than {limit} (limit \"mp4.max_group\")", limit + 2)));
+    }
+
+    /// A group past the limit whose pictures are also out of order fails on the order: the budget
+    /// refuses only a track the other checks pass.
+    #[test]
+    fn a_group_out_of_order_fails_before_the_limit() {
+        let limit = rules::defaults("mp4").limit_u64("max_group") as i64;
+        let mut pts: Vec<i64> = (0..limit + 2).collect();
+        pts.push(-1);
+        let e = gops(&pts, &[0, limit as u64 + 2]).unwrap_err();
+        assert_eq!(e, Error::rejected(format!("sample 0, before the sync sample {} in decode order, is presented after it",
+            limit + 2)));
     }
 
     #[test]

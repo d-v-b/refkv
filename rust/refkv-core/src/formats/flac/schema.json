@@ -6,6 +6,10 @@
     "max_frame": 16777216,
     "shard_frames": 512
   },
+  "fixed": {
+    "max_frame": {"kind": "spec", "why": "a FLAC frame's size, a 24-bit field: a frame ends within 2^24 bytes of its start"},
+    "shard_frames": {"kind": "design", "why": "the frames of a shard, the chunking's default `shard_frames` (out.rs)"}
+  },
   "elements": {
     "about": "The IR of a FLAC file. n is a tag's or a block's body's size, f a picture's fields' length and d its data's, L a frame's length, B its block size, C the channel count and T the samples' data type (int8, int16 or int32 by the bit depth).",
     "id3v2/<k>": {"kind": "struct", "about": "the k-th ID3v2 tag at the front of the file, k from 0; its extent the whole tag"},

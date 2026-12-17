@@ -72,6 +72,11 @@
       "message": "a zip file has two members named a.npy"
     },
     {
+      "test": "npz_reject_long_header",
+      "input": "npz_reject_long_header.npz",
+      "message": "budget: a deflated member's NPY header ends at byte 1048704 of its stream, past 1048576 (limit \"npy.max_inflated_header\")"
+    },
+    {
       "test": "npz_reject_stored_size",
       "input": "npz_reject_stored_size.npz",
       "message": "the stored member a.npy has a compressed size other than its size"

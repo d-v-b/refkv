@@ -4,12 +4,14 @@ file run. Equivalence with the frozen reference is compare.py's; the IR and ever
 rust/refkv-core/tests/safe.rs's."""
 
 import re
+from typing import Any
 
 import paths
 import pytest
 from ir_helpers import unreferenced
 from outputs import zarrified as zarrify  # the profile output, not the store
 
+from refkv.build import read
 from refkv.host import object_url
 from refkv.zarrify import Rejected
 
@@ -56,3 +58,28 @@ def test_a_product_the_core_refuses_is_rejected():
 def test_a_zip_file_the_core_refuses_is_rejected():
     with pytest.raises(Rejected, match="a zip entry is encrypted"):
         zarrify(str(FIXTURES / "safe_reject_zip_encrypted.SAFE.zip"), url=URL.format("x.SAFE.zip"))
+
+
+def is_xml(key: str) -> bool:
+    """An XML document of a product, as the profile reads one: by its key."""
+    return key == "manifest.safe" or key.endswith((".xml", ".xsd"))
+
+
+@pytest.mark.parametrize("path", sorted(p for p in FIXTURES.iterdir() if p.is_dir() and "reject" not in p.name),
+                         ids=lambda p: p.name)
+def test_a_plain_run_reads_only_the_xml_documents_the_description_needs(path):
+    """formats/safe/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#82-objects-and-reading>: of the
+    directory form's XML documents, `zarrify` reads the product and tile metadata alone, which
+    the description parses, and holds those two; the output references every document whole, so
+    needs none of the others' bytes. `read`, which describes the product in full, reads every XML
+    document whole and holds each one."""
+    _, out = zarrify(str(path))
+    with read(path) as parsed:
+        d: Any = parsed.description
+    documents = {o["key"] for o in d["objects"] if is_xml(o["key"]) and o["size"] > 0 and not o["marker"]}
+    bands = {b["key"] for b in d["bands"]}
+    summary: Any = out.summary
+    assert summary["reads"]["objects"] == 2 + len(bands)
+    assert summary["heldXml"] == 2
+    assert {o["key"] for o in d["objects"] if o["held"]} == documents

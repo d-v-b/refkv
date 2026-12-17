@@ -229,10 +229,11 @@ pub trait Refine: Sync {
         Err(crate::error::Error::internal("a refinement's description that TIFF's plan cannot read"))
     }
     /// What the refinement keeps of the bytes the layout of `t` read, which the parser holds no
-    /// longer once the layout is done, for its images' descriptions (`Tiff::kept`).
-    fn keep(&self, t: &Tiff) -> Option<Kept> {
+    /// longer once the layout is done, for its images' descriptions (`Tiff::kept`), or a budget's
+    /// refusal of what it reads.
+    fn keep(&self, t: &Tiff) -> crate::error::Res<Option<Kept>> {
         let _ = t;
-        None
+        Ok(None)
     }
     /// The samples of IFD `k`'s image and their bits, where its streams hold other samples than
     /// its fields say (NDPI's JPEG XR streams): the streams' are the image's. An image that has
