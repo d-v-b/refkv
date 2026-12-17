@@ -4,7 +4,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html">
-        <link rel="canonical" href="https://d-v-b.github.io/refkv/formats/safe/changes/2026-12-07-every-xml-document-is-read-whole.html">
+        <link rel="canonical" href="https://d-v-b.github.io/refkv/formats/safe/changes/2026-12-07-a-run-in-full-reads-every-xml-document.html">
 
     <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
         <title>&lt;no title&gt; - refkv</title>
@@ -491,12 +491,12 @@
         </a>
         <div class="content-icon-container">
           <div class="view-this-page">
-  <a class="muted-link" href="https://github.com/d-v-b/refkv/blob/main/formats/safe/changes/2026-12-07-every-xml-document-is-read-whole.md?plain=true" title="View this page">
+  <a class="muted-link" href="https://github.com/d-v-b/refkv/blob/main/formats/safe/changes/2026-12-07-a-run-in-full-reads-every-xml-document.md?plain=true" title="View this page">
     <svg><use href="#svg-eye"></use></svg>
     <span class="visually-hidden">View this page</span>
   </a>
 </div><div class="edit-this-page">
-  <a class="muted-link" href="https://github.com/d-v-b/refkv/edit/main/formats/safe/changes/2026-12-07-every-xml-document-is-read-whole.md" rel="edit" title="Edit this page">
+  <a class="muted-link" href="https://github.com/d-v-b/refkv/edit/main/formats/safe/changes/2026-12-07-a-run-in-full-reads-every-xml-document.md" rel="edit" title="Edit this page">
     <svg><use href="#svg-pencil"></use></svg>
     <span class="visually-hidden">Edit this page</span>
   </a>
@@ -513,11 +513,14 @@
           </label>
         </div>
         <article role="main" id="furo-main-content">
-          <p>Changed 2026-12-07: in the directory form, the profile reads every XML document whole and the IR
-holds each one, where it read only those of at most 65536 bytes (<code class="docutils literal notranslate"><span class="pre">safe.max_held_xml</span></code>, removed) and
-referenced the rest; the run’s <code class="docutils literal notranslate"><span class="pre">bytes_read</span></code> bounds the reads (<a class="reference internal" href="../spec.html#objects-and-reading"><span class="std std-ref">§8.2</span></a>).
-The summary’s <code class="docutils literal notranslate"><span class="pre">heldXml</span></code> counts the larger documents, the datastrip metadata among them, which
-<code class="docutils literal notranslate"><span class="pre">otherObjects</span></code> no longer counts; the output still references every document whole.</p>
+          <p>Changed 2026-12-07: in the directory form, a plain run reads only the product and tile metadata of
+the XML documents, which the description needs, and a run that describes the stored arrays in
+full reads every other XML document whole; where every run read those of at most 65536 bytes
+(<code class="docutils literal notranslate"><span class="pre">safe.max_held_xml</span></code>, removed) and no larger one. The IR holds each document read, whatever its
+size (<a class="reference internal" href="../spec.html#objects-and-reading"><span class="std std-ref">§8.2</span></a>). The summary’s <code class="docutils literal notranslate"><span class="pre">heldXml</span></code> of a plain
+run counts the product and tile metadata alone, its <code class="docutils literal notranslate"><span class="pre">otherObjects</span></code> the other XML documents, and
+its <code class="docutils literal notranslate"><span class="pre">reads</span></code> and <code class="docutils literal notranslate"><span class="pre">elements</span></code> drop by the documents it no longer reads; the output still references
+every document whole.</p>
 
         </article>
       </div>

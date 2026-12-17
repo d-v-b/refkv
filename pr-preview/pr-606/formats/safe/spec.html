@@ -2114,8 +2114,11 @@ that is not a SAFE product is rejected by <a class="reference internal" href="#t
 <ul class="simple">
 <li><p>the product metadata and the tile metadata
 (<a class="reference internal" href="#the-source">the convention §2</a>), whole;</p></li>
-<li><p>in the directory form, every other XML document, whole (the datastrip metadata, 15–25 MB,
-among them: the run’s <code class="docutils literal notranslate"><span class="pre">bytes_read</span></code> bounds them);</p></li>
+<li><p>in the directory form, when the caller asks for the stored arrays described in full
+(<code class="docutils literal notranslate"><span class="pre">refkv.build.read</span></code>, and <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> with a plugin layout; spec/stored-array.md <a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">§6</span></a>,
+“In full”), every other XML document, whole (the
+datastrip metadata, 15–25 MB, among them: the run’s <code class="docutils literal notranslate"><span class="pre">bytes_read</span></code> bounds them); a plain run reads
+none of them, since the output references each whole;</p></li>
 <li><p>in the zip form, every other deflated XML document, whole, to inflate
 and check it (<a class="reference internal" href="#the-zip-form">§8.4</a>);</p></li>
 <li><p>of each band file, its boxes and codestream main header (<a class="reference internal" href="#id1">§8.3</a>) and the
@@ -2127,7 +2130,7 @@ is not done.</p></li>
 </ul>
 <p>It reads no other bytes (but, in the zip form, those of <a class="reference internal" href="#the-zip-form">§8.4</a>).
 It does not read the folder markers
-(<a class="reference internal" href="#objects">the convention §2.1</a>), the other objects, or the other XML
+(<a class="reference internal" href="#objects">the convention §2.1</a>), the other objects, or, in a plain run, the other XML
 documents. The reads of a band file include no coded data
 but what the blocks a reader fetches happen to hold (<strong>Structure only</strong>,
 <a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">§1.2</span></a>). In the directory form, this replaces <a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">§1.4</span></a>’s rule that an object is
@@ -2545,7 +2548,7 @@ summary, with these members:</p>
 <td><p>the empty directories</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">heldXml</span></code></p></td>
-<td><p>the XML documents read whole (directory form)</p></td>
+<td><p>the XML documents read whole (directory form): the product and tile metadata, and in a run in full every other XML document</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">otherObjects</span></code></p></td>
 <td><p>the objects that are not band files, folder markers, empty objects or (directory form) XML documents read whole</p></td>
@@ -2588,9 +2591,10 @@ through the harness’s caching proxy): a product in the directory form takes
 346–3217 range requests and 5.3–22 MB of reads (the reads after a small
 tile-part fetch a 64 KiB block, which holds the next headers; after a larger
 one, 12 bytes), the same requests and bytes as revision 25’s; the zip form
-2508–3197 requests and 2.5–22 MB. Those reads were measured when the directory form read only
-the XML documents of at most 65536 bytes whole; it now reads every XML document whole, so its
-bytes grow by the rest (the datastrip metadata’s 15–25 MB, chiefly). The archive, measured when it still held the IR’s table
+2508–3197 requests and 2.5–22 MB. Those reads were measured when the directory form read the
+XML documents of at most 65536 bytes whole; a plain run now reads only the product and tile
+metadata of the XML documents, so it reads somewhat less, and a run in full reads every XML document whole,
+so its bytes grow by the rest (the datastrip metadata’s 15–25 MB, chiefly). The archive, measured when it still held the IR’s table
 (before 2026-11-29), was 1.04–1.22 MB in the directory form and 1.01–1.06 MB in the zip form. Level-1C products
 take longest: their true-color image’s 1849 tile-part headers are read one
 after another.</p>

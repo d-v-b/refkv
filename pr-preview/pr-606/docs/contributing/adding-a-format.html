@@ -1332,7 +1332,10 @@ a fixture or two of the profile, each with the module its arrays need to decode,
 <li><p><strong>Add a case for each budget</strong>, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/budgets.json</span></code>: for each limit the source
 model declares under <code class="docutils literal notranslate"><span class="pre">budgets</span></code>, a fixture of the profile and a value of the limit it passes; and
 the tests of <code class="docutils literal notranslate"><span class="pre">conformance/rejects.json</span></code> whose input passes a resource’s limit
-(<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_format_budgets.py</span></code> says the form, and fails for a budget with no case).</p></li>
+(<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_format_budgets.py</span></code> says the form, and fails for a budget with no case).
+An input no fixture is comes from a builder of <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/&lt;m&gt;_budget_inputs.py</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;m&gt;</span></code>
+the format’s module name: pytest imports a test helper by its file name alone, so each format’s
+has one of its own (<code class="docutils literal notranslate"><span class="pre">python/tests/test_module_names.py</span></code>).</p></li>
 <li><p><strong>A profile with a frozen reference that changes a fixture’s layout or verdict</strong> adds the fixture’s name to
 <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/revised.txt</span></code>, in sorted order, and says why in the file’s top comment. See
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/REVISED.md">REVISED.md</a>.</p></li>
