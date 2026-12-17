@@ -3,8 +3,9 @@
 //! in both forms:
 //!
 //! - **the directory form**, a store ([`crate::parse::store::StoreParser`]): a store IR whose objects
-//!   are the listing's. The XML documents it reads whole are held (the product and tile
-//!   metadata, and every other XML document of at most 2^16 bytes); the band files, read in
+//!   are the listing's. The XML documents it reads whole are held: the product and tile
+//!   metadata, and, when the caller wants the product described in full, every other XML
+//!   document (`StoreParser::describe_in_full`); the band files, read in
 //!   ranges, are described in place (design/IR.md §4
 //!   <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>); every other
 //!   object is referenced.
@@ -13,8 +14,8 @@
 //!
 //! Batches: (zip form) the end records, the ZIP64 records, the central directory and the
 //! local headers; then the product metadata; the tile metadata; then every band file's walk
-//! ([`jp2::BandReader`]) in step, one read per band file a batch, with, in the first, the XML
-//! documents held (directory form) or inflated to be checked (zip form). The schema
+//! ([`jp2::BandReader`]) in step, one read per band file a batch, with, in the first, the other
+//! XML documents held (directory form, in full) or inflated to be checked (zip form). The schema
 //! (`src/formats/safe/schema.json`) is checked as the profile meets each role. At finish, each band file's
 //! image is described (`stored.rs`; spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>).
@@ -136,6 +137,12 @@ pub struct Safe {
     readers: Vec<BandReader>,
     reader_of: HashMap<usize, usize>,
     held: Vec<usize>,
+    /// the bytes of each XML document read whole (directory form), which the IR holds
+    xml: HashMap<usize, Vec<u8>>,
+    /// the caller wants the product described in full (`StoreParser::describe_in_full`): the
+    /// directory form then reads every XML document, where a plain run reads only the product and
+    /// tile metadata, which the description needs
+    in_full: bool,
     bands: Vec<Band>,
     pub batches: u64,
     begun: bool,
@@ -153,7 +160,7 @@ impl Safe {
             deflated: Vec::new(), raw: HashMap::new(), objs: Vec::new(), by_key: HashMap::new(), markers: HashSet::new(),
             empty_dirs: Vec::new(), asked: Vec::new(), got: HashMap::new(), level: 0, product_obj: 0, tile_obj: 0, metadata: None,
             tile: None, images: Vec::new(), geo: None, readers: Vec::new(), reader_of: HashMap::new(), held: Vec::new(),
-            bands: Vec::new(), batches: 0, begun: false,
+            xml: HashMap::new(), in_full: false, bands: Vec::new(), batches: 0, begun: false,
         }
     }
 
@@ -328,6 +335,9 @@ impl Safe {
         let key = product::LEVELS[self.level].0;
         let b = self.whole(self.product_obj)?;
         let root = product::parse_document(&self.rules, &b, key)?;
+        if self.store {
+            self.xml.insert(self.product_obj, b);
+        }
         let has = |k: &str| self.has(k);
         let (images, g) = product::images(&self.rules, &root, self.level, &has)?;
         let tile_key = format!("GRANULE/{g}/MTD_TL.xml");
@@ -345,6 +355,9 @@ impl Safe {
     fn tile(&mut self) -> crate::error::Res<()> {
         let b = self.whole(self.tile_obj)?;
         let tile = product::parse_document(&self.rules, &b, "MTD_TL.xml")?;
+        if self.store {
+            self.xml.insert(self.tile_obj, b);
+        }
         let expected = product::LEVELS[self.level].3;
         let found = tile.name.rsplit(':').next().unwrap_or("").to_string();
         self.rules.check("root_element", &mut rules::env([("what", text("the tile metadata")), ("found", text(&found)), ("expected", text(expected))]))?;
@@ -355,16 +368,20 @@ impl Safe {
             self.reader_of.insert(o, k);
             self.readers.push(BandReader::new(self.objs[o].size));
         }
-        // the XML documents held (directory form), or inflated to be checked (zip form)
+        // the XML documents held (directory form): the product and tile metadata, read above, and
+        // in full every other; or inflated to be checked (zip form)
         let bands: HashSet<usize> = self.reader_of.keys().copied().collect();
         for o in 0..self.objs.len() {
             let (key, n) = (&self.objs[o].key, self.objs[o].size);
             if n == 0 || bands.contains(&o) || self.markers.contains(&o) || !is_xml(key) {
                 continue;
             }
+            let metadata = o == self.product_obj || o == self.tile_obj;
             if self.store {
-                self.held.push(o);
-                if o != self.product_obj && o != self.tile_obj {
+                if metadata || self.in_full {
+                    self.held.push(o);
+                }
+                if !metadata && self.in_full {
                     self.ask_whole(o);
                 }
             } else if self.deflated[self.objs[o].entry] && o != self.product_obj && o != self.tile_obj {
@@ -384,8 +401,9 @@ impl Safe {
                 self.readers[k].feed(off, b);
             } else if !self.store {
                 self.whole(o)?;
-            } else {
-                self.got.remove(&(o, off, n));
+            } else if let Some(b) = self.got.remove(&(o, off, n)) {
+                // a document read whole, in full, which the IR holds
+                self.xml.insert(o, b);
             }
         }
         for k in 0..self.readers.len() {
@@ -513,7 +531,8 @@ impl Safe {
             reached.push(emit_band(ir, e, 0, &b.cs)?);
         }
         for &o in &self.held {
-            ir.value(self.elems[o], "xml", NO_INDEX, &format!("ascii[{}]", self.objs[o].size), 0, (0, self.objs[o].size), None)?;
+            let b = self.xml.get(&o).ok_or_else(|| Error::internal("an XML document held but not read"))?;
+            ir.value(self.elems[o], "xml", NO_INDEX, &format!("ascii[{}]", self.objs[o].size), 0, (0, self.objs[o].size), Some(b))?;
         }
         Ok(reached)
     }
@@ -672,6 +691,10 @@ impl StoreParser for Safe {
 
     fn ignored(&mut self, keys: &[String]) {
         self.store_ignored = keys.to_vec();
+    }
+
+    fn describe_in_full(&mut self) {
+        self.in_full = true;
     }
 
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
