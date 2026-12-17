@@ -60,7 +60,7 @@
     {
       "file": "rust/refkv-core/src/formats/safe/mod.rs",
       "text": "pub const MAX_HELD_XML",
-      "bound": "safe.max_xml",
+      "bound": "bytes_read",
       "was": "an XML document past 2^16 bytes not fetched or held, but for the product's and the tile's"
     }
   ]

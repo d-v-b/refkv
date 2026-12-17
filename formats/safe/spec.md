@@ -847,7 +847,7 @@ The product's objects are, in the directory form, the store's objects
 - the product metadata and the tile metadata
   ([the convention §2](#2-the-source)), whole;
 - in the directory form, when the caller asks for the stored arrays described in full
-  (`refkv.build.read`; spec/stored-array.md [§6](../../spec/stored-array.md#6-in-the-ir),
+  (`refkv.build.read`, and `zarrify` with a plugin layout; spec/stored-array.md [§6](../../spec/stored-array.md#6-in-the-ir),
   "In full"), every other XML document, whole (the
   datastrip metadata, 15–25 MB, among them: the run's `bytes_read` bounds them); a plain run reads
   none of them, since the output references each whole;
@@ -1231,7 +1231,7 @@ tile-part fetch a 64 KiB block, which holds the next headers; after a larger
 one, 12 bytes), the same requests and bytes as revision 25's; the zip form
 2508–3197 requests and 2.5–22 MB. Those reads were measured when the directory form read the
 XML documents of at most 65536 bytes whole; a plain run now reads only the product and tile
-metadata of them, so it reads somewhat less, and a run in full reads every XML document whole,
+metadata of the XML documents, so it reads somewhat less, and a run in full reads every XML document whole,
 so its bytes grow by the rest (the datastrip metadata's 15–25 MB, chiefly). The archive, measured when it still held the IR's table
 (before 2026-11-29), was 1.04–1.22 MB in the directory form and 1.01–1.06 MB in the zip form. Level-1C products
 take longest: their true-color image's 1849 tile-part headers are read one
