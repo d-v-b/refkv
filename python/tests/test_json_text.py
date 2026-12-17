@@ -142,6 +142,9 @@ def test_rebuilds_and_compares_as_nested_calls_do_at_any_depth():
             assert _json.equal(a, b) == (a == b), (a, b)
     assert _json.equal(deep, _json.copy(deep))
     assert not _json.equal(deep, [deep])
+    # a NaN is a NaN, of one object or two (`==` sees two NaNs as unequal)
+    assert _json.equal({"a": [float("nan")]}, {"a": [float("nan")]})
+    assert not _json.equal([float("nan")], [1.0])
 
 
 # levels past the interpreter's recursion limit, for the readers that walk a value a level at a time

@@ -10,6 +10,7 @@ another a level at a time, and `equal` compares two so."""
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -160,7 +161,8 @@ Step = tuple[type | None, Any]
 
 def equal(a: object, b: object) -> bool:
     """`a == b` for JSON values (lists, tuples, dicts and plain values), compared a level at a time,
-    at any depth."""
+    at any depth, a NaN equal to a NaN: two documents that each hold `NaN` there are alike, where
+    `==` finds them so only when `json.loads` gave both the one object it gives every `NaN`."""
     pairs = [(a, b)]
     while pairs:
         x, y = pairs.pop()
@@ -172,9 +174,15 @@ def equal(a: object, b: object) -> bool:
             if type(x) is not type(y) or len(x) != len(y):
                 return False
             pairs.extend(zip(x, y, strict=True))
-        elif isinstance(x, (list, tuple, dict)) or isinstance(y, (list, tuple, dict)) or x != y:
+        elif isinstance(x, (list, tuple, dict)) or isinstance(y, (list, tuple, dict)) or not _same(x, y):
             return False
     return True
+
+
+def _same(x: object, y: object) -> bool:
+    """Two plain JSON values alike: equal, or both NaN."""
+    return x == y or (isinstance(x, float) and isinstance(y, float) and math.isnan(x) and math.isnan(y))
+
 
 _END = object()
 
