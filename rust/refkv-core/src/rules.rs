@@ -88,8 +88,9 @@ pub fn bound(name: &str, limits: &Limits) -> Bound {
     of(name).bind(limits)
 }
 
-/// The rules of the profile `name`'s source model at its own limits, for a parser before it is told
-/// the caller's (`Parser::limits`), which binds them again ([`bound`]).
+/// The rules of the profile `name`'s source model at its own limits: for a parser before it is told
+/// the caller's (`Parser::limits`), which binds them again ([`bound`]), and for a check that no
+/// caller's limits reach (a coding routine's), whether or not the model names budgets.
 pub fn defaults(name: &str) -> Bound {
     of(name).bind(&Limits::default())
 }
@@ -285,14 +286,6 @@ impl Rules {
             }
         }
         Ok(())
-    }
-
-    /// These rules for a check that no caller's limit reaches, of a profile whose model names no
-    /// budget: there is no limit of theirs a caller could set. A model that names one is a bug of
-    /// the caller's, who binds the rules to the caller's limits instead ([`Rules::bind`]).
-    pub fn without_budgets(&'static self) -> Bound {
-        assert!(self.budgets.is_empty(), "the {} model names budgets: its rules are bound to the caller's limits", self.profile);
-        self.bind(&Limits::default())
     }
 
     pub fn table(&self, name: &str) -> &J {

@@ -30,11 +30,11 @@ pub fn schema() -> &'static Rules {
     rules::of("ome-zarr")
 }
 
-/// The source model's role `role` for `env`: the model names no budget, so no caller's limit
-/// changes what it checks.
+/// The source model's role `role` for `env`, under the model's own limits: no caller's limit
+/// reaches the convention's checks.
 fn check(role: &str, env: Vars<'static>) -> Res<()> {
     let mut env = env;
-    schema().without_budgets().check(role, &mut env)
+    rules::defaults("ome-zarr").check(role, &mut env)
 }
 
 fn parent_of(path: &str) -> &str {
