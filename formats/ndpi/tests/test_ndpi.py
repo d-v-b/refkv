@@ -413,8 +413,8 @@ def test_probes_decide_as_today(probes):
 
 
 def budget_inputs():
-    """formats/ndpi/tests/budget_inputs.py, the builders of the inputs below."""
-    spec = importlib.util.spec_from_file_location("ndpi_budget_inputs", paths.of("ndpi").tests / "budget_inputs.py")
+    """formats/ndpi/tests/ndpi_budget_inputs.py, the builders of the inputs below."""
+    spec = importlib.util.spec_from_file_location("ndpi_budget_inputs", paths.of("ndpi").budget_inputs)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)

@@ -59,6 +59,7 @@
     "tests": "formats/{p}/tests",
     "cases": "formats/{p}/tests/cases.json",
     "budgets": "formats/{p}/tests/budgets.json",
+    "budget_inputs": "formats/{p}/tests/{m}_budget_inputs.py",
     "core": "rust/refkv-core/src/formats/{m}",
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "source_model_doc": "formats/{p}/source-model.md",

@@ -15,7 +15,8 @@ rejection table whose input passes a resource's limit. Its members, and no other
 - `about`: a note for the reader;
 - `limits`: by a limit of the profile's (`<profile>.<name>`) or of refkv's own, `{"input": <the
   fixture's name in the format's fixture directory>, "value": <a value of the limit it passes>}`, or
-  with `"make": <a function of the format's tests/budget_inputs.py>` in place of `input` (one of the
+  with `"make": <a function of the format's formats/<p>/tests/<m>_budget_inputs.py>`
+  (`paths.of(p).budget_inputs`, its file name its own, as every test module's is) in place of `input` (one of the
   two, and no other member), which writes an input no fixture is into a directory it is given and
   returns its path (`make(directory: Path) -> Path`, the signature of every public function of that
   file); and `"past"`, an input past the limit's default, `{"input": ...}` or `{"make": ...}` (one
@@ -141,12 +142,12 @@ def past_of(case: dict) -> dict:
 
 @cache
 def builders(p: str) -> ModuleType | None:
-    """The format `p`'s tests/budget_inputs.py, the builders of its inputs no fixture is, if it has one:
+    """The format `p`'s tests/<m>_budget_inputs.py, the builders of its inputs no fixture is, if it has one:
     loaded once, so that the fixtures' writers its builders load are loaded once too."""
-    path = paths.of(p).tests / "budget_inputs.py"
+    path = paths.of(p).budget_inputs
     if not path.is_file():
         return None
-    spec = importlib.util.spec_from_file_location(f"{paths.module(p)}_budget_inputs", path)
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -156,11 +157,11 @@ def builders(p: str) -> ModuleType | None:
 
 def case_input(p: str, case: dict, directory: Path) -> Path:
     """The input of the format `p`'s `case`: its fixture, or the file its `make` function of the
-    format's tests/budget_inputs.py writes into `directory`."""
+    format's tests/<m>_budget_inputs.py writes into `directory`."""
     if "input" in case:
         return paths.fixture(f"{p}/{case['input']}")
     module = builders(p)
-    assert module is not None, f"{p} has no tests/budget_inputs.py"
+    assert module is not None, f"{p} has no {paths.rel(paths.of(p).budget_inputs)}"
     return getattr(module, case["make"])(directory)
 
 
@@ -199,7 +200,7 @@ def test_each_case_names_one_input_and_only_its_members():
 
 
 def test_each_builder_of_inputs_takes_the_directory_alone():
-    """Each public function of a format's tests/budget_inputs.py is a builder a case may name
+    """Each public function of a format's tests/<m>_budget_inputs.py is a builder a case may name
     (`make`): it takes the directory it writes into, and nothing else. A helper with other
     parameters is private (`_name`)."""
     wrong = {}
@@ -230,7 +231,7 @@ def test_each_budget_has_an_input_past_its_default_or_says_why_not():
 
 def test_each_make_names_a_builder_of_its_format():
     """A case's `make`, and its input past the default's, is a public function defined in its format's
-    tests/budget_inputs.py (not one it imports)."""
+    tests/<m>_budget_inputs.py (not one it imports)."""
     named = {(p, case["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items() if "make" in case}
     named |= {(p, past_of(case)["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items()
               if isinstance(past_of(case).get("make"), str)}
