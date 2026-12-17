@@ -862,7 +862,7 @@ The product's objects are, in the directory form, the store's objects
 
 It reads no other bytes (but, in the zip form, those of [§8.4](#84-the-zip-form)).
 It does not read the folder markers
-([the convention §2.1](#21-objects)), the other objects, or the other XML
+([the convention §2.1](#21-objects)), the other objects, or, in a plain run, the other XML
 documents. The reads of a band file include no coded data
 but what the blocks a reader fetches happen to hold (**Structure only**,
 [§1.2](../../spec/zarrify.md#12-input)). In the directory form, this replaces [§1.4](../../spec/zarrify.md#14-store-inputs)'s rule that an object is

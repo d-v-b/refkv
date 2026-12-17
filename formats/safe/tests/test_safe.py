@@ -82,4 +82,4 @@ def test_a_plain_run_reads_only_the_xml_documents_the_description_needs(path):
     summary: Any = out.summary
     assert summary["reads"]["objects"] == 2 + len(bands)
     assert summary["heldXml"] == 2
-    assert {o["key"] for o in d["objects"] if o["held"]} == documents - bands
+    assert {o["key"] for o in d["objects"] if o["held"]} == documents

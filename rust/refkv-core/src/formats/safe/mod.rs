@@ -136,9 +136,9 @@ pub struct Safe {
     geo: Option<Geocoding>,
     readers: Vec<BandReader>,
     reader_of: HashMap<usize, usize>,
+    /// the XML documents read whole (directory form), each of which the IR holds: the store run
+    /// puts the bytes it read on its object (`StoreRun::close`)
     held: Vec<usize>,
-    /// the bytes of each XML document read whole (directory form), which the IR holds
-    xml: HashMap<usize, Vec<u8>>,
     /// the caller wants the product described in full (`StoreParser::describe_in_full`): the
     /// directory form then reads every XML document, where a plain run reads only the product and
     /// tile metadata, which the description needs
@@ -160,7 +160,7 @@ impl Safe {
             deflated: Vec::new(), raw: HashMap::new(), objs: Vec::new(), by_key: HashMap::new(), markers: HashSet::new(),
             empty_dirs: Vec::new(), asked: Vec::new(), got: HashMap::new(), level: 0, product_obj: 0, tile_obj: 0, metadata: None,
             tile: None, images: Vec::new(), geo: None, readers: Vec::new(), reader_of: HashMap::new(), held: Vec::new(),
-            xml: HashMap::new(), in_full: false, bands: Vec::new(), batches: 0, begun: false,
+            in_full: false, bands: Vec::new(), batches: 0, begun: false,
         }
     }
 
@@ -335,9 +335,6 @@ impl Safe {
         let key = product::LEVELS[self.level].0;
         let b = self.whole(self.product_obj)?;
         let root = product::parse_document(&self.rules, &b, key)?;
-        if self.store {
-            self.xml.insert(self.product_obj, b);
-        }
         let has = |k: &str| self.has(k);
         let (images, g) = product::images(&self.rules, &root, self.level, &has)?;
         let tile_key = format!("GRANULE/{g}/MTD_TL.xml");
@@ -355,9 +352,6 @@ impl Safe {
     fn tile(&mut self) -> crate::error::Res<()> {
         let b = self.whole(self.tile_obj)?;
         let tile = product::parse_document(&self.rules, &b, "MTD_TL.xml")?;
-        if self.store {
-            self.xml.insert(self.tile_obj, b);
-        }
         let expected = product::LEVELS[self.level].3;
         let found = tile.name.rsplit(':').next().unwrap_or("").to_string();
         self.rules.check("root_element", &mut rules::env([("what", text("the tile metadata")), ("found", text(&found)), ("expected", text(expected))]))?;
@@ -401,9 +395,9 @@ impl Safe {
                 self.readers[k].feed(off, b);
             } else if !self.store {
                 self.whole(o)?;
-            } else if let Some(b) = self.got.remove(&(o, off, n)) {
-                // a document read whole, in full, which the IR holds
-                self.xml.insert(o, b);
+            } else {
+                // a document read whole, in full: the store run holds its bytes
+                self.got.remove(&(o, off, n));
             }
         }
         for k in 0..self.readers.len() {
@@ -531,8 +525,7 @@ impl Safe {
             reached.push(emit_band(ir, e, 0, &b.cs)?);
         }
         for &o in &self.held {
-            let b = self.xml.get(&o).ok_or_else(|| Error::internal("an XML document held but not read"))?;
-            ir.value(self.elems[o], "xml", NO_INDEX, &format!("ascii[{}]", self.objs[o].size), 0, (0, self.objs[o].size), Some(b))?;
+            ir.value(self.elems[o], "xml", NO_INDEX, &format!("ascii[{}]", self.objs[o].size), 0, (0, self.objs[o].size), None)?;
         }
         Ok(reached)
     }
