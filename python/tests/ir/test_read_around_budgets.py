@@ -37,8 +37,8 @@ ROOT = paths.ROOT
 CORE = ROOT / "rust" / "refkv-core" / "src"
 PYTHON = ROOT / "python" / "src" / "refkv"
 
-# the commit each marker's text is of: PR 2a's last, before the bounds that read around became budgets
-# (a commit of its branch: once PR 2a is merged, the commit on main before this change takes its place)
+# the commit each marker's text is of: main's squash merge of PR 2a, before the bounds that read around
+# became budgets (the tree of PR 2a's last commit, and reachable once its branch is gone)
 BASE = "a1c691299"
 
 # the members of a marker
